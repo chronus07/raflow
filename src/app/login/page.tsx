@@ -3,7 +3,7 @@
 import React, { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ALL_MINISTRY_ROLES } from "@/lib/types";
-import { Music2, CheckCircle2, ShieldAlert, KeyRound } from "lucide-react";
+import { CheckCircle2, ShieldAlert, KeyRound } from "lucide-react";
 
 function LoginFormContent() {
   const router = useRouter();
@@ -142,9 +142,18 @@ function LoginFormContent() {
         {/* Left Presentation */}
         <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full badge-info text-xs font-semibold mb-5">
-              <Music2 className="w-3.5 h-3.5" />
-              Ministério de Louvor • LouvorFlow
+            <div className="flex items-center gap-3 mb-5">
+              <img
+                src="/raflow-logo.jpg"
+                alt="RaFlow"
+                className="w-11 h-11 rounded-xl object-cover border border-[var(--border)] shadow-sm"
+              />
+              <div>
+                <div className="text-base font-bold leading-tight">RaFlow</div>
+                <div className="text-xs text-[var(--muted)]">
+                  Ministério de Louvor • Portal Oficial
+                </div>
+              </div>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold leading-tight mb-3">
               Gestão de escalas, ensaios e repertório do ministério.

@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "LouvorFlow — Gestão de Escala & Repertório",
+  title: "RaFlow — Gestão de Escala & Repertório",
   description:
     "Portal de gestão de escalas, disponibilidade semanal (ensaio e culto), controle de acesso e mural de repertório para ministério de louvor.",
 };

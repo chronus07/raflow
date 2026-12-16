@@ -18,7 +18,6 @@ import {
   CalendarDays,
   LayoutGrid,
   LogOut,
-  Music2,
   ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
@@ -139,11 +138,13 @@ export default function PortalApp({
       <header className="bg-[var(--card)] border-b border-[var(--border)] px-4 sm:px-6 py-3 sticky top-0 z-40">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center">
-              <Music2 className="w-5 h-5" />
-            </div>
+            <img
+              src="/raflow-logo.jpg"
+              alt="RaFlow"
+              className="w-9 h-9 rounded-xl object-cover border border-[var(--border)] shadow-sm"
+            />
             <div>
-              <div className="font-bold text-sm leading-tight">LouvorFlow</div>
+              <div className="font-bold text-sm leading-tight">RaFlow</div>
               <div className="text-xs text-[var(--muted)]">
                 Gestão de Escala & Repertório
               </div>

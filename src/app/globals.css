@@ -1,26 +1,78 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --bg: #f8fafc;
+  --card: #ffffff;
+  --surface: #f1f5f9;
+  --border: #e2e8f0;
+  --fg: #0f172a;
+  --muted: #64748b;
+  --primary: #4f46e5;
+  --primary-fg: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --bg: #0b0f17;
+    --card: #131926;
+    --surface: #1a2234;
+    --border: #263147;
+    --fg: #f1f5f9;
+    --muted: #94a3b8;
+    --primary: #6366f1;
+    --primary-fg: #ffffff;
   }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.figma-canvas-bg {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--fg) 16%, transparent) 1.25px,
+    transparent 1.25px
+  );
+  background-size: 24px 24px;
+}
+
+.badge-success {
+  background-color: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #047857;
+}
+
+.badge-warning {
+  background-color: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #b45309;
+}
+
+.badge-danger {
+  background-color: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  color: #be123c;
+}
+
+.badge-info {
+  background-color: rgba(99, 102, 241, 0.14);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  color: #4338ca;
+}
+
+.badge-purple {
+  background-color: rgba(168, 85, 247, 0.14);
+  border: 1px solid rgba(168, 85, 247, 0.35);
+  color: #7e22ce;
+}
+
+@media (prefers-color-scheme: dark) {
+  .badge-success { color: #34d399; }
+  .badge-warning { color: #fbbf24; }
+  .badge-danger { color: #fb7185; }
+  .badge-info { color: #818cf8; }
+  .badge-purple { color: #c084fc; }
 }

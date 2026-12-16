@@ -1,0 +1,343 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+  ALL_MINISTRY_ROLES,
+  type AccessLevel,
+  type PublicUser,
+} from "@/lib/types";
+import { Check, X } from "lucide-react";
+
+interface AccessTabProps {
+  currentUser: PublicUser;
+  members: PublicUser[];
+  pendingUsers: PublicUser[];
+  blockedUsers: PublicUser[];
+  onUpdated: () => Promise<void>;
+  onToast: (msg: string) => void;
+}
+
+export default function AccessTab({
+  currentUser,
+  members,
+  pendingUsers,
+  blockedUsers,
+  onUpdated,
+  onToast,
+}: AccessTabProps) {
+  const [search, setSearch] = useState("");
+  const [approveRoles, setApproveRoles] = useState<Record<string, AccessLevel>>(
+    {}
+  );
+  const [editingRolesUser, setEditingRolesUser] = useState<PublicUser | null>(
+    null
+  );
+  const [draftRoles, setDraftRoles] = useState<string[]>([]);
+
+  async function patchUser(
+    id: string,
+    payload: { accessLevel?: AccessLevel; status?: string; roles?: string[] }
+  ) {
+    try {
+      const res = await fetch(`/api/users/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "Erro ao atualizar usuário.");
+        return false;
+      }
+      await onUpdated();
+      return true;
+    } catch {
+      onToast("Erro de conexão.");
+      return false;
+    }
+  }
+
+  async function rejectUser(id: string) {
+    try {
+      const res = await fetch(`/api/users/${id}`, { method: "DELETE" });
+      if (res.ok) {
+        await onUpdated();
+        onToast("Solicitação recusada e removida.");
+      }
+    } catch {
+      onToast("Erro ao recusar solicitação.");
+    }
+  }
+
+  const allManaged = [...members, ...blockedUsers].filter(
+    (u) =>
+      u.name.toLowerCase().includes(search.toLowerCase()) ||
+      u.email.toLowerCase().includes(search.toLowerCase())
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold">Controle de Acesso & Cadastros</h2>
+          <p className="text-sm text-[var(--muted)]">
+            Aprove novos integrantes que se cadastraram por E-mail/Senha ou
+            Google, ajuste funções e defina permissões.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="badge-warning px-3 py-1.5 rounded-xl text-xs font-semibold">
+            {pendingUsers.length} pendente(s)
+          </span>
+          <span className="badge-success px-3 py-1.5 rounded-xl text-xs font-semibold">
+            {members.length} ativo(s)
+          </span>
+        </div>
+      </div>
+
+      {/* Pending Queue */}
+      <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5">
+        <h3 className="text-sm font-bold mb-3">
+          Solicitações Aguardando Aprovação
+        </h3>
+        {pendingUsers.length === 0 ? (
+          <div className="text-xs text-[var(--muted)] py-2">
+            Nenhuma solicitação pendente no momento.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {pendingUsers.map((p) => {
+              const chosenLevel = approveRoles[p.id] || "Músico";
+              return (
+                <div
+                  key={p.id}
+                  className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border)]"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold">{p.name}</span>
+                      <span className="badge-info px-2 py-0.5 rounded-md text-xs">
+                        {p.authProvider === "google" ? "Google" : "E-mail/Senha"}
+                      </span>
+                    </div>
+                    <div className="text-xs text-[var(--muted)] mt-0.5">
+                      {p.email} • Funções:{" "}
+                      {p.roles.length ? p.roles.join(", ") : "Não informado"}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={chosenLevel}
+                      onChange={(e) =>
+                        setApproveRoles((prev) => ({
+                          ...prev,
+                          [p.id]: e.target.value as AccessLevel,
+                        }))
+                      }
+                      className="px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs"
+                    >
+                      <option value="Músico">Músico / Vocal</option>
+                      <option value="Ministro">Ministro</option>
+                      <option value="Som / Mídia">Som / Mídia</option>
+                      <option value="Líder">Líder (Admin)</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await patchUser(p.id, {
+                          status: "ACTIVE",
+                          accessLevel: chosenLevel,
+                        });
+                        if (ok)
+                          onToast(`${p.name} aprovado(a) como ${chosenLevel}!`);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      Aprovar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => rejectUser(p.id)}
+                      className="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs text-rose-500 hover:bg-rose-500/10"
+                    >
+                      Recusar
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Members Table */}
+      <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 overflow-x-auto">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 className="text-sm font-bold">Membros Cadastrados</h3>
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Filtrar membro..."
+            className="px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs"
+          />
+        </div>
+        <table className="w-full text-left border-collapse min-w-[760px]">
+          <thead>
+            <tr className="border-b border-[var(--border)] text-xs text-[var(--muted)]">
+              <th className="py-2.5 pr-4 font-medium">Integrante</th>
+              <th className="py-2.5 pr-4 font-medium">Login</th>
+              <th className="py-2.5 pr-4 font-medium">Funções no Ministério</th>
+              <th className="py-2.5 pr-4 font-medium">Permissão</th>
+              <th className="py-2.5 pr-4 font-medium">Status</th>
+              <th className="py-2.5 text-right font-medium">Ação</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--border)] text-sm">
+            {allManaged.map((m) => (
+              <tr key={m.id}>
+                <td className="py-3 pr-4">
+                  <div className="font-semibold text-sm">{m.name}</div>
+                  <div className="text-xs text-[var(--muted)]">{m.email}</div>
+                </td>
+                <td className="py-3 pr-4">
+                  <span className="badge-info px-2 py-0.5 rounded-md text-xs">
+                    {m.authProvider === "google" ? "Google" : "E-mail/Senha"}
+                  </span>
+                </td>
+                <td className="py-3 pr-4 text-xs">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[var(--muted)]">
+                      {m.roles.join(", ") || "Nenhuma"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingRolesUser(m);
+                        setDraftRoles(m.roles);
+                      }}
+                      className="text-[var(--primary)] font-semibold hover:underline"
+                    >
+                      Editar
+                    </button>
+                  </div>
+                </td>
+                <td className="py-3 pr-4">
+                  <select
+                    value={m.accessLevel}
+                    onChange={async (e) => {
+                      const val = e.target.value as AccessLevel;
+                      const ok = await patchUser(m.id, { accessLevel: val });
+                      if (ok)
+                        onToast(`Permissão de ${m.name} alterada para ${val}`);
+                    }}
+                    className="px-2 py-1 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs"
+                  >
+                    <option value="Líder">Líder</option>
+                    <option value="Ministro">Ministro</option>
+                    <option value="Músico">Músico</option>
+                    <option value="Som / Mídia">Som / Mídia</option>
+                  </select>
+                </td>
+                <td className="py-3 pr-4">
+                  <span
+                    className={`${
+                      m.status === "ACTIVE" ? "badge-success" : "badge-danger"
+                    } px-2 py-0.5 rounded-full text-xs font-medium`}
+                  >
+                    {m.status === "ACTIVE" ? "Ativo" : "Bloqueado"}
+                  </span>
+                </td>
+                <td className="py-3 text-right">
+                  {m.id !== currentUser.id && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const nextStatus =
+                          m.status === "ACTIVE" ? "BLOCKED" : "ACTIVE";
+                        const ok = await patchUser(m.id, { status: nextStatus });
+                        if (ok)
+                          onToast(
+                            `${m.name} ${
+                              nextStatus === "ACTIVE"
+                                ? "reativado(a)"
+                                : "bloqueado(a)"
+                            }!`
+                          );
+                      }}
+                      className="text-xs font-medium px-2.5 py-1 rounded-lg border border-[var(--border)] hover:opacity-80"
+                    >
+                      {m.status === "ACTIVE" ? "Bloquear" : "Reativar"}
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Modal: Editar Funções do Membro */}
+      {editingRolesUser && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 w-full max-w-md space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold">
+                Funções — {editingRolesUser.name}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingRolesUser(null)}
+                className="p-1 text-[var(--muted)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {ALL_MINISTRY_ROLES.map((r) => {
+                const active = draftRoles.includes(r);
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() =>
+                      setDraftRoles((prev) =>
+                        prev.includes(r)
+                          ? prev.filter((x) => x !== r)
+                          : [...prev, r]
+                      )
+                    }
+                    className={`px-3 py-1.5 rounded-lg text-xs border transition ${
+                      active
+                        ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)] font-semibold"
+                        : "bg-[var(--surface)] border-[var(--border)]"
+                    }`}
+                  >
+                    {r}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                const ok = await patchUser(editingRolesUser.id, {
+                  roles: draftRoles,
+                });
+                if (ok) {
+                  setEditingRolesUser(null);
+                  onToast("Funções atualizadas!");
+                }
+              }}
+              className="w-full py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
+            >
+              Salvar Funções
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

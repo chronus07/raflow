@@ -1,0 +1,581 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  ROLES_ORDER,
+  type PublicUser,
+  type SongItem,
+  type WeekSchedule,
+} from "@/lib/types";
+import { Copy, Share2, X } from "lucide-react";
+
+interface OverviewTabProps {
+  user: PublicUser;
+  weeks: WeekSchedule[];
+  songs: SongItem[];
+  members: PublicUser[];
+  onEditWeek: (weekId: string) => void;
+  onToast: (msg: string) => void;
+}
+
+function levelBadgeClass(level: string) {
+  if (level === "Dominada") return "badge-success";
+  if (level === "Em Ensaio") return "badge-warning";
+  return "badge-purple";
+}
+
+export default function OverviewTab({
+  user,
+  weeks,
+  songs,
+  members,
+  onEditWeek,
+  onToast,
+}: OverviewTabProps) {
+  const [mode, setMode] = useState<"byDay" | "matrix">("byDay");
+  const [highlightMember, setHighlightMember] = useState<string>("all");
+  const [showWhatsappModal, setShowWhatsappModal] = useState(false);
+
+  const isLeader = user.accessLevel === "Líder";
+
+  const stats = useMemo(() => {
+    const counts: Record<string, number> = {};
+    members.forEach((m) => {
+      counts[m.name] = 0;
+    });
+
+    let totalFilled = 0;
+    const totalSlots = weeks.length * ROLES_ORDER.length;
+    const uniquePeople = new Set<string>();
+    const songUsageMap: Record<
+      string,
+      Array<{
+        weekLabel: string;
+        serviceDate: string;
+        minister: string;
+        key: string;
+      }>
+    > = {};
+
+    weeks.forEach((w) => {
+      const peopleInWeek = new Set<string>();
+      ROLES_ORDER.forEach((r) => {
+        const person = w.roster[r];
+        if (person) {
+          totalFilled++;
+          uniquePeople.add(person);
+          peopleInWeek.add(person);
+        }
+      });
+      peopleInWeek.forEach((p) => {
+        counts[p] = (counts[p] || 0) + 1;
+      });
+
+      w.setlist.forEach((songId) => {
+        if (!songUsageMap[songId]) songUsageMap[songId] = [];
+        const sg = songs.find((s) => s.id === songId);
+        const matchKey = sg?.keys.find((k) => k.minister === w.ministerName);
+        songUsageMap[songId].push({
+          weekLabel: w.label,
+          serviceDate: w.serviceDate,
+          minister: w.ministerName || "A definir",
+          key: matchKey ? matchKey.key : sg?.keys[0]?.key || "C",
+        });
+      });
+    });
+
+    return {
+      counts,
+      totalFilled,
+      totalSlots,
+      uniquePeopleCount: uniquePeople.size,
+      songUsageMap,
+      uniqueSongIds: Object.keys(songUsageMap),
+    };
+  }, [weeks, songs, members]);
+
+  const whatsappText = useMemo(() => {
+    const lines = ["*ESCALA & REPERTÓRIO — JANEIRO 2027*", ""];
+    weeks.forEach((w) => {
+      lines.push(
+        `*${w.label} • ${w.title}* (Ensaio ${w.rehearsalDate} | Culto ${w.serviceDate})`
+      );
+      const banda = ROLES_ORDER.map(
+        (r) => `${r}: ${w.roster[r] || "Em aberto"}`
+      ).join(" | ");
+      lines.push(`Equipe: ${banda}`);
+      const mus = w.setlist
+        .map((sid) => {
+          const sg = songs.find((s) => s.id === sid);
+          if (!sg) return "";
+          const mk = sg.keys.find((k) => k.minister === w.ministerName);
+          return `${sg.title} (${mk ? mk.key : sg.keys[0]?.key || "C"})`;
+        })
+        .filter(Boolean)
+        .join(", ");
+      lines.push(`Músicas: ${mus || "A definir"}`);
+      lines.push("");
+    });
+    return lines.join("\n");
+  }, [weeks, songs]);
+
+  async function copyWhatsapp() {
+    try {
+      await navigator.clipboard.writeText(whatsappText);
+      onToast("Resumo copiado para colar no WhatsApp!");
+      setShowWhatsappModal(false);
+    } catch {
+      onToast("Selecione o texto e copie manualmente.");
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5">
+        <div>
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            <h2 className="text-xl font-bold">
+              Visão Geral do Mês — Janeiro 2027
+            </h2>
+            <span className="badge-success px-2.5 py-0.5 rounded-full text-xs font-medium">
+              Sincronizado
+            </span>
+          </div>
+          <p className="text-sm text-[var(--muted)]">
+            Veja cada dia de culto separado com os{" "}
+            <strong>integrantes escalados</strong> e o{" "}
+            <strong>repertório específico daquele dia</strong>.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-1">
+            <button
+              type="button"
+              onClick={() => setMode("byDay")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                mode === "byDay"
+                  ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                  : "text-[var(--muted)]"
+              }`}
+            >
+              Por Dia de Culto
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("matrix")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                mode === "matrix"
+                  ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                  : "text-[var(--muted)]"
+              }`}
+            >
+              Quadro Comparativo
+            </button>
+          </div>
+
+          <select
+            value={highlightMember}
+            onChange={(e) => setHighlightMember(e.target.value)}
+            className="px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs"
+          >
+            <option value="all">Destacar integrante: Todos</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.name}>
+                Destacar: {m.name}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => setShowWhatsappModal(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold hover:opacity-95 transition"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            Exportar WhatsApp
+          </button>
+        </div>
+      </div>
+
+      {/* KPIs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div className="text-xs text-[var(--muted)]">Dias de culto no mês</div>
+          <div className="text-2xl font-bold mt-1">{weeks.length} cultos</div>
+        </div>
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div className="text-xs text-[var(--muted)]">
+            Músicas únicas no mês
+          </div>
+          <div className="text-2xl font-bold mt-1">
+            {stats.uniqueSongIds.length} músicas
+          </div>
+        </div>
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div className="text-xs text-[var(--muted)]">Pessoas escaladas</div>
+          <div className="text-2xl font-bold mt-1">
+            {stats.uniquePeopleCount} integrantes
+          </div>
+        </div>
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div className="text-xs text-[var(--muted)]">Vagas preenchidas</div>
+          <div className="text-2xl font-bold mt-1 text-emerald-500">
+            {stats.totalFilled}/{stats.totalSlots}
+          </div>
+        </div>
+      </div>
+
+      {/* Participation counts */}
+      <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4">
+        <div className="text-xs font-semibold text-[var(--muted)] mb-2">
+          Participações no mês por integrante (clique para destacar nos dias)
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {Object.entries(stats.counts).map(([name, cnt]) => {
+            const active = highlightMember === name;
+            return (
+              <button
+                key={name}
+                type="button"
+                onClick={() =>
+                  setHighlightMember((prev) => (prev === name ? "all" : name))
+                }
+                className={`px-3 py-1.5 rounded-xl border text-xs flex items-center gap-2 transition ${
+                  active
+                    ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]"
+                    : "bg-[var(--surface)] border-[var(--border)] hover:opacity-85"
+                }`}
+              >
+                <span className="font-medium">{name}</span>
+                <span className="font-bold">{cnt}x</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {mode === "byDay" ? (
+        <div className="space-y-4">
+          {weeks.map((w) => {
+            const filledWeek = ROLES_ORDER.filter((r) =>
+              Boolean(w.roster[r])
+            ).length;
+            const hasHl =
+              highlightMember !== "all" &&
+              ROLES_ORDER.some((r) => w.roster[r] === highlightMember);
+            const dimmed = highlightMember !== "all" && !hasHl;
+
+            return (
+              <div
+                key={w.id}
+                className={`bg-[var(--card)] border rounded-2xl p-5 transition ${
+                  hasHl ? "border-[var(--primary)]" : "border-[var(--border)]"
+                } ${dimmed ? "opacity-55" : ""}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[var(--border)]">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="px-3 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-bold">
+                      {w.label} • {w.serviceDate}
+                    </span>
+                    <div>
+                      <h3 className="text-base font-bold leading-tight">
+                        {w.title} ({w.serviceTime})
+                      </h3>
+                      <div className="text-xs text-[var(--muted)]">
+                        Ensaio: {w.rehearsalDate} às {w.rehearsalTime}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="badge-info px-2.5 py-1 rounded-full text-xs font-semibold">
+                      {filledWeek}/{ROLES_ORDER.length} escalados
+                    </span>
+                    <span className="badge-purple px-2.5 py-1 rounded-full text-xs font-semibold">
+                      {w.setlist.length} músicas
+                    </span>
+                    {isLeader && (
+                      <button
+                        type="button"
+                        onClick={() => onEditWeek(w.id)}
+                        className="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:opacity-85 text-xs font-medium"
+                      >
+                        Editar dia
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                  {/* Escalados do Dia */}
+                  <div className="lg:col-span-6 space-y-2">
+                    <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                      Integrantes Escalados ({w.serviceDate})
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {ROLES_ORDER.map((role) => {
+                        const person = w.roster[role];
+                        const isHl =
+                          highlightMember !== "all" &&
+                          person === highlightMember;
+                        return (
+                          <div
+                            key={role}
+                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${
+                              isHl
+                                ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]"
+                                : "bg-[var(--surface)] border-[var(--border)]"
+                            }`}
+                          >
+                            <span
+                              className={`text-xs font-medium ${
+                                isHl ? "opacity-90" : "text-[var(--muted)]"
+                              }`}
+                            >
+                              {role}
+                            </span>
+                            {person ? (
+                              <span className="text-xs font-bold">{person}</span>
+                            ) : (
+                              <span className="badge-warning px-2 py-0.5 rounded text-xs font-semibold">
+                                Em aberto
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Repertório do Dia */}
+                  <div className="lg:col-span-6 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                        Repertório do Dia ({w.serviceDate})
+                      </div>
+                      <div className="text-xs text-[var(--muted)]">
+                        Ministro:{" "}
+                        <strong className="text-[var(--fg)]">
+                          {w.ministerName || "A definir"}
+                        </strong>
+                      </div>
+                    </div>
+
+                    {w.setlist.length === 0 ? (
+                      <div className="p-4 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs text-[var(--muted)]">
+                        Nenhuma música selecionada para este culto ainda.
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {w.setlist.map((songId, idx) => {
+                          const sg = songs.find((s) => s.id === songId);
+                          if (!sg) return null;
+                          const mk = sg.keys.find(
+                            (k) => k.minister === w.ministerName
+                          );
+                          const keyVal = mk ? mk.key : sg.keys[0]?.key || "C";
+                          return (
+                            <div
+                              key={`${songId}-${idx}`}
+                              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)]"
+                            >
+                              <div className="flex items-center gap-2.5">
+                                <span className="w-6 h-6 rounded-md bg-[var(--card)] border border-[var(--border)] text-xs font-bold flex items-center justify-center shrink-0">
+                                  {idx + 1}
+                                </span>
+                                <div>
+                                  <div className="text-sm font-semibold leading-tight">
+                                    {sg.title}
+                                  </div>
+                                  <div className="text-xs text-[var(--muted)]">
+                                    {sg.artist} • {sg.bpm}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="badge-info px-2.5 py-0.5 rounded-md text-xs font-bold">
+                                  Tom: {keyVal}
+                                </span>
+                                <span
+                                  className={`${levelBadgeClass(
+                                    sg.level
+                                  )} px-2 py-0.5 rounded-md text-xs font-medium`}
+                                >
+                                  {sg.level}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="space-y-5">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 overflow-x-auto">
+            <h3 className="text-base font-bold mb-3">
+              Quadro Comparativo de Escalados
+            </h3>
+            <table className="w-full text-left border-collapse min-w-[760px]">
+              <thead>
+                <tr className="border-b border-[var(--border)] text-xs text-[var(--muted)]">
+                  <th className="py-2.5 pr-4 font-medium w-32">Função</th>
+                  {weeks.map((w) => (
+                    <th key={w.id} className="py-2.5 px-3 font-medium">
+                      <div className="font-bold text-[var(--fg)]">
+                        {w.label} • {w.serviceDate}
+                      </div>
+                      <div className="text-xs text-[var(--muted)]">
+                        Ensaio {w.rehearsalDate}
+                      </div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)] text-sm">
+                {ROLES_ORDER.map((role) => (
+                  <tr key={role}>
+                    <td className="py-3 pr-4 text-xs font-semibold text-[var(--muted)]">
+                      {role}
+                    </td>
+                    {weeks.map((w) => {
+                      const person = w.roster[role];
+                      const isHl =
+                        highlightMember !== "all" && person === highlightMember;
+                      const dimmed =
+                        highlightMember !== "all" &&
+                        person &&
+                        person !== highlightMember;
+                      return (
+                        <td key={w.id} className="py-3 px-3">
+                          {person ? (
+                            <span
+                              className={`inline-block px-2.5 py-1 rounded-lg text-xs font-medium ${
+                                isHl
+                                  ? "bg-[var(--primary)] text-[var(--primary-fg)] font-semibold"
+                                  : "bg-[var(--surface)] border border-[var(--border)]"
+                              } ${dimmed ? "opacity-40" : ""}`}
+                            >
+                              {person}
+                            </span>
+                          ) : (
+                            <span className="badge-warning inline-block px-2 py-0.5 rounded-md text-xs">
+                              Em aberto
+                            </span>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-base font-bold">
+                  Repertório Consolidado do Mês
+                </h3>
+                <p className="text-xs text-[var(--muted)]">
+                  Músicas escolhidas no mês com os respectivos dias e tons
+                </p>
+              </div>
+              <span className="badge-info px-2.5 py-1 rounded-full text-xs font-medium">
+                {stats.uniqueSongIds.length} músicas no mês
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {stats.uniqueSongIds.map((songId) => {
+                const sg = songs.find((s) => s.id === songId);
+                if (!sg) return null;
+                const usages = stats.songUsageMap[songId];
+                return (
+                  <div
+                    key={songId}
+                    className="p-4 rounded-xl bg-[var(--surface)] border border-[var(--border)] flex flex-col justify-between gap-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-bold">{sg.title}</div>
+                        <div className="text-xs text-[var(--muted)]">
+                          {sg.artist} • {sg.bpm}
+                        </div>
+                      </div>
+                      <span
+                        className={`${levelBadgeClass(
+                          sg.level
+                        )} px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0`}
+                      >
+                        {sg.level}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5 pt-2 border-t border-[var(--border)]">
+                      {usages.map((u, i) => (
+                        <div
+                          key={i}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs"
+                        >
+                          <span>
+                            <strong>{u.weekLabel}</strong> ({u.serviceDate}) •{" "}
+                            {u.minister.split(" ")[0]}
+                          </span>
+                          <span className="badge-info px-2 py-0.5 rounded font-bold">
+                            Tom: {u.key}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* WhatsApp Export Modal */}
+      {showWhatsappModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 w-full max-w-lg space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold">
+                Resumo da Escala e Repertório (WhatsApp)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowWhatsappModal(false)}
+                className="p-1 text-[var(--muted)] hover:text-[var(--fg)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <textarea
+              readOnly
+              rows={12}
+              value={whatsappText}
+              className="w-full p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs font-mono"
+            />
+            <button
+              type="button"
+              onClick={copyWhatsapp}
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              Copiar Texto
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

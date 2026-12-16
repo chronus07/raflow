@@ -1,0 +1,106 @@
+import { NextResponse } from "next/server";
+import crypto from "node:crypto";
+import { cookies } from "next/headers";
+import { getDb, mapUserRow } from "@/lib/db";
+import { setSessionCookie } from "@/lib/auth";
+
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const origin = process.env.NEXT_PUBLIC_APP_URL || url.origin;
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+
+  const cookieStore = await cookies();
+  const savedState = cookieStore.get("louvor_oauth_state")?.value;
+  cookieStore.delete("louvor_oauth_state");
+
+  if (!code || !state || !savedState || state !== savedState) {
+    return NextResponse.redirect(`${origin}/login?oauth_error=state`);
+  }
+
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    return NextResponse.redirect(`${origin}/login?google_unconfigured=1`);
+  }
+
+  try {
+    const redirectUri = `${origin}/api/auth/google/callback`;
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+        grant_type: "authorization_code",
+      }),
+    });
+
+    if (!tokenRes.ok) {
+      return NextResponse.redirect(`${origin}/login?oauth_error=token`);
+    }
+
+    const tokenData = (await tokenRes.json()) as { access_token?: string };
+    if (!tokenData.access_token) {
+      return NextResponse.redirect(`${origin}/login?oauth_error=token`);
+    }
+
+    const profileRes = await fetch(
+      "https://www.googleapis.com/oauth2/v2/userinfo",
+      {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      }
+    );
+
+    if (!profileRes.ok) {
+      return NextResponse.redirect(`${origin}/login?oauth_error=profile`);
+    }
+
+    const profile = (await profileRes.json()) as {
+      id: string;
+      email: string;
+      name: string;
+    };
+
+    const email = profile.email.toLowerCase();
+    const db = getDb();
+    let userRow = db
+      .prepare("SELECT * FROM users WHERE LOWER(email) = ? OR google_sub = ?")
+      .get(email, profile.id) as Parameters<typeof mapUserRow>[0] | undefined;
+
+    if (!userRow) {
+      const id = "u_" + crypto.randomUUID().slice(0, 8);
+      const now = new Date().toISOString();
+      db.prepare(
+        `INSERT INTO users (id, name, email, phone, password_hash, auth_provider, google_sub, roles_json, access_level, status, created_at)
+         VALUES (?, ?, ?, '', NULL, 'google', ?, '[]', 'Músico', 'PENDING', ?)`
+      ).run(id, profile.name || email, email, profile.id, now);
+
+      return NextResponse.redirect(`${origin}/login?pending=1`);
+    }
+
+    // Link Google sub if account existed by email
+    db.prepare("UPDATE users SET google_sub = ?, auth_provider = 'google' WHERE id = ?").run(
+      profile.id,
+      userRow.id
+    );
+    userRow = db
+      .prepare("SELECT * FROM users WHERE id = ?")
+      .get(userRow.id) as Parameters<typeof mapUserRow>[0];
+
+    if (userRow.status === "PENDING") {
+      return NextResponse.redirect(`${origin}/login?pending=1`);
+    }
+
+    if (userRow.status === "BLOCKED") {
+      return NextResponse.redirect(`${origin}/login?blocked=1`);
+    }
+
+    await setSessionCookie(userRow.id);
+    return NextResponse.redirect(`${origin}/`);
+  } catch {
+    return NextResponse.redirect(`${origin}/login?oauth_error=unknown`);
+  }
+}

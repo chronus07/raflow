@@ -1,0 +1,341 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+  getWeekConflictLabel,
+  type AvailabilityEntry,
+  type PublicUser,
+  type WeekSchedule,
+} from "@/lib/types";
+
+interface UnavailabilityTabProps {
+  user: PublicUser;
+  weeks: WeekSchedule[];
+  members: PublicUser[];
+  availability: AvailabilityEntry[];
+  onUpdated: () => Promise<void>;
+  onToast: (msg: string) => void;
+}
+
+export default function UnavailabilityTab({
+  user,
+  weeks,
+  members,
+  availability,
+  onUpdated,
+  onToast,
+}: UnavailabilityTabProps) {
+  const [savingWeekId, setSavingWeekId] = useState<string | null>(null);
+  const [reasonDrafts, setReasonDrafts] = useState<Record<string, string>>({});
+
+  function getUserWeek(userId: string, weekId: string) {
+    const entry = availability.find(
+      (a) => a.userId === userId && a.weekId === weekId
+    );
+    const thuOk = entry ? entry.thuOk : true;
+    const sunOk = entry ? entry.sunOk : true;
+    const reason = entry?.reason || "";
+    const availableForScale = thuOk && sunOk;
+    return {
+      thuOk,
+      sunOk,
+      reason,
+      availableForScale,
+      conflictLabel: getWeekConflictLabel(thuOk, sunOk),
+    };
+  }
+
+  async function saveWeek(
+    weekId: string,
+    thuOk: boolean,
+    sunOk: boolean,
+    reason: string
+  ) {
+    setSavingWeekId(weekId);
+    try {
+      const res = await fetch("/api/availability", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ weekId, thuOk, sunOk, reason }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "Erro ao salvar disponibilidade.");
+        return;
+      }
+      await onUpdated();
+      if (data.removedFromRoles?.length > 0) {
+        onToast(
+          `Salvo! Você foi removido(a) automaticamente de ${data.removedFromRoles.join(
+            ", "
+          )} nesta semana.`
+        );
+      } else {
+        onToast("Disponibilidade semanal salva!");
+      }
+    } catch {
+      onToast("Erro de conexão ao salvar.");
+    } finally {
+      setSavingWeekId(null);
+    }
+  }
+
+  const availWeeksCount = weeks.filter(
+    (w) => getUserWeek(user.id, w.id).availableForScale
+  ).length;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5">
+        <div>
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            <h2 className="text-xl font-bold">
+              Disponibilidade Semanal — Janeiro 2027
+            </h2>
+            <span className="badge-warning px-2.5 py-0.5 rounded-full text-xs font-medium">
+              Prazo: 22/12
+            </span>
+          </div>
+          <p className="text-sm text-[var(--muted)]">
+            Para entrar na escala de domingo, você precisa estar disponível{" "}
+            <strong>nos dois dias da semana</strong>: Ensaio (Quinta){" "}
+            <strong>e</strong> Culto (Domingo).
+          </p>
+        </div>
+
+        <div className="text-right">
+          <div className="text-xs text-[var(--muted)]">Logado como</div>
+          <div className="text-sm font-semibold">
+            {user.name} ({user.roles.join(", ") || user.accessLevel})
+          </div>
+        </div>
+      </div>
+
+      <div className="p-3.5 rounded-xl badge-info flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span>
+          <strong>Regra automática da escala:</strong> Se você marcar
+          indisponibilidade apenas na <strong>Quinta (Ensaio)</strong> ou apenas
+          no <strong>Domingo (Culto)</strong>, a semana inteira fica bloqueada.
+        </span>
+        <span className="font-semibold">Quinta 20h + Domingo 19h</span>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div className="text-xs text-[var(--muted)]">Semanas do mês</div>
+          <div className="text-2xl font-bold mt-1">{weeks.length} semanas</div>
+        </div>
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div className="text-xs text-[var(--muted)]">
+            Apto para escala (Qui + Dom livres)
+          </div>
+          <div className="text-2xl font-bold mt-1 text-emerald-500">
+            {availWeeksCount} semanas
+          </div>
+        </div>
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4">
+          <div className="text-xs text-[var(--muted)]">
+            Indisponível na semana
+          </div>
+          <div className="text-2xl font-bold mt-1 text-rose-500">
+            {weeks.length - availWeeksCount} semanas
+          </div>
+        </div>
+      </div>
+
+      {/* Weekly Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {weeks.map((w) => {
+          const st = getUserWeek(user.id, w.id);
+          const draftReason =
+            reasonDrafts[w.id] !== undefined ? reasonDrafts[w.id] : st.reason;
+          const isSaving = savingWeekId === w.id;
+
+          return (
+            <div
+              key={w.id}
+              className={`bg-[var(--card)] border rounded-2xl p-5 flex flex-col justify-between gap-4 transition ${
+                st.availableForScale
+                  ? "border-[var(--border)]"
+                  : "border-rose-500/50"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold text-[var(--muted)] uppercase tracking-wider">
+                    {w.label} • {w.title}
+                  </div>
+                  <div className="text-base font-bold mt-0.5">
+                    {w.rehearsalDate} (Qui) → {w.serviceDate} (Dom)
+                  </div>
+                </div>
+                <span
+                  className={`${
+                    st.availableForScale ? "badge-success" : "badge-danger"
+                  } px-3 py-1 rounded-full text-xs font-semibold`}
+                >
+                  {st.availableForScale
+                    ? "Apto para Escala"
+                    : "Indisponível na Semana"}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() =>
+                    saveWeek(w.id, !st.thuOk, st.sunOk, draftReason)
+                  }
+                  className={`p-3 rounded-xl border text-left transition flex flex-col justify-between gap-2 ${
+                    st.thuOk
+                      ? "border-emerald-500/35 bg-emerald-500/10"
+                      : "border-rose-500/45 bg-rose-500/10"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold">Ensaio • Quinta</span>
+                    <span
+                      className={`${
+                        st.thuOk ? "badge-success" : "badge-danger"
+                      } px-2 py-0.5 rounded-md text-xs font-semibold`}
+                    >
+                      {st.thuOk ? "Posso ir" : "Não posso"}
+                    </span>
+                  </div>
+                  <div className="text-xs text-[var(--muted)]">
+                    {w.rehearsalDate} às {w.rehearsalTime}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() =>
+                    saveWeek(w.id, st.thuOk, !st.sunOk, draftReason)
+                  }
+                  className={`p-3 rounded-xl border text-left transition flex flex-col justify-between gap-2 ${
+                    st.sunOk
+                      ? "border-emerald-500/35 bg-emerald-500/10"
+                      : "border-rose-500/45 bg-rose-500/10"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold">Culto • Domingo</span>
+                    <span
+                      className={`${
+                        st.sunOk ? "badge-success" : "badge-danger"
+                      } px-2 py-0.5 rounded-md text-xs font-semibold`}
+                    >
+                      {st.sunOk ? "Posso ir" : "Não posso"}
+                    </span>
+                  </div>
+                  <div className="text-xs text-[var(--muted)]">
+                    {w.serviceDate} às {w.serviceTime}
+                  </div>
+                </button>
+              </div>
+
+              {!st.availableForScale ? (
+                <div className="space-y-2">
+                  <div className="p-2.5 rounded-xl badge-danger text-xs">
+                    <strong>Bloqueado nesta semana ({st.conflictLabel}):</strong>{" "}
+                    sem disponibilidade nos dois dias, não entra na escala de
+                    domingo.
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={draftReason}
+                      onChange={(e) =>
+                        setReasonDrafts((prev) => ({
+                          ...prev,
+                          [w.id]: e.target.value,
+                        }))
+                      }
+                      placeholder="Motivo opcional (ex: viagem, faculdade)"
+                      className="flex-1 px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() =>
+                        saveWeek(w.id, st.thuOk, st.sunOk, draftReason)
+                      }
+                      className="px-3 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
+                    >
+                      Salvar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs text-[var(--muted)]">
+                  Quinta e domingo livres — você está apto(a) para ser escalado
+                  nesta semana.
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Leader Team Availability Matrix */}
+      {user.accessLevel === "Líder" && (
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 overflow-x-auto">
+          <div className="mb-3">
+            <h3 className="text-sm font-bold">
+              Visão do Líder — Disponibilidade Semanal da Equipe (Qui + Dom)
+            </h3>
+            <p className="text-xs text-[var(--muted)]">
+              Apenas quem está livre na quinta e no domingo aparece como opção
+              na Montagem de Escala
+            </p>
+          </div>
+          <table className="w-full text-left border-collapse min-w-[700px]">
+            <thead>
+              <tr className="border-b border-[var(--border)] text-xs text-[var(--muted)]">
+                <th className="py-2 pr-3 font-medium">Integrante</th>
+                <th className="py-2 pr-3 font-medium">Funções</th>
+                {weeks.map((w) => (
+                  <th key={w.id} className="py-2 px-2 font-medium">
+                    {w.label} ({w.rehearsalDate} / {w.serviceDate})
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)] text-xs">
+              {members.map((m) => (
+                <tr key={m.id}>
+                  <td className="py-2.5 pr-3 font-semibold">{m.name}</td>
+                  <td className="py-2.5 pr-3 text-[var(--muted)]">
+                    {m.roles.join(", ")}
+                  </td>
+                  {weeks.map((w) => {
+                    const st = getUserWeek(m.id, w.id);
+                    return (
+                      <td key={w.id} className="py-2.5 px-2">
+                        <span
+                          className={`${
+                            st.availableForScale
+                              ? "badge-success"
+                              : "badge-danger"
+                          } inline-block px-2 py-0.5 rounded-md font-medium`}
+                          title={st.reason || undefined}
+                        >
+                          {st.availableForScale
+                            ? "Livre (Qui+Dom)"
+                            : st.conflictLabel}
+                        </span>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

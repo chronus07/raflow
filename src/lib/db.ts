@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { createClient, type Client } from "@libsql/client";
 import fs from "node:fs";
 import path from "node:path";
 import bcrypt from "bcryptjs";
@@ -14,14 +14,40 @@ import type {
 } from "./types";
 
 const globalForDb = globalThis as unknown as {
-  __louvorDb?: DatabaseSync;
+  __raflowClient?: Client;
+  __raflowInitPromise?: Promise<void>;
 };
 
-function initSchemaAndSeed(db: DatabaseSync) {
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA foreign_keys = ON;
+function getClient(): Client {
+  if (globalForDb.__raflowClient) {
+    return globalForDb.__raflowClient;
+  }
 
+  const tursoUrl = process.env.TURSO_DATABASE_URL;
+  const tursoToken = process.env.TURSO_AUTH_TOKEN;
+
+  if (tursoUrl) {
+    globalForDb.__raflowClient = createClient({
+      url: tursoUrl,
+      authToken: tursoToken || undefined,
+    });
+    return globalForDb.__raflowClient;
+  }
+
+  // Local fallback: local SQLite file in data/louvor.db
+  const dataDir = path.join(process.cwd(), "data");
+  if (!fs.existsSync(dataDir)) {
+    fs.mkdirSync(dataDir, { recursive: true });
+  }
+  const dbPath = path.join(dataDir, "louvor.db");
+  globalForDb.__raflowClient = createClient({
+    url: `file:${dbPath}`,
+  });
+  return globalForDb.__raflowClient;
+}
+
+async function initSchemaAndSeed(client: Client) {
+  await client.executeMultiple(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -78,18 +104,16 @@ function initSchemaAndSeed(db: DatabaseSync) {
     );
   `);
 
-  const countRow = db.prepare("SELECT COUNT(*) as cnt FROM users").get() as { cnt: number };
-  if (countRow.cnt > 0) return;
+  const countRes = await client.execute("SELECT COUNT(*) as cnt FROM users");
+  const cnt = Number(countRes.rows[0]?.cnt ?? 0);
+  if (cnt > 0) return;
 
   const now = new Date().toISOString();
   const demoPassHash = bcrypt.hashSync("123456", 10);
 
-  const insertUser = db.prepare(`
-    INSERT INTO users (id, name, email, phone, password_hash, auth_provider, roles_json, access_level, status, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-
-  const seedUsers: Array<[string, string, string, string, string, AuthProvider, string[], AccessLevel, UserStatus]> = [
+  const seedUsers: Array<
+    [string, string, string, string, string, AuthProvider, string[], AccessLevel, UserStatus]
+  > = [
     ["u1", "Ana Silva", "ana@igreja.org", "(11) 99100-0001", demoPassHash, "google", ["Ministro", "Violão", "Backing"], "Líder", "ACTIVE"],
     ["u2", "Lucas Mendes", "lucas@igreja.org", "(11) 99100-0002", demoPassHash, "email", ["Ministro", "Violão", "Baixo"], "Ministro", "ACTIVE"],
     ["u3", "Carla Rocha", "carla@gmail.com", "(11) 99100-0003", demoPassHash, "google", ["Ministro", "Backing"], "Ministro", "ACTIVE"],
@@ -104,15 +128,16 @@ function initSchemaAndSeed(db: DatabaseSync) {
   ];
 
   for (const u of seedUsers) {
-    insertUser.run(u[0], u[1], u[2], u[3], u[4], u[5], JSON.stringify(u[6]), u[7], u[8], now);
+    await client.execute({
+      sql: `INSERT INTO users (id, name, email, phone, password_hash, auth_provider, roles_json, access_level, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [u[0], u[1], u[2], u[3], u[4], u[5], JSON.stringify(u[6]), u[7], u[8], now],
+    });
   }
 
-  const insertWeek = db.prepare(`
-    INSERT INTO weeks (id, month_id, label, title, rehearsal_date, rehearsal_time, service_date, service_time, minister_name, roster_json, setlist_json, sort_order)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-
-  const seedWeeks: Array<[string, string, string, string, string, string, string, string, string, Record<string, string>, string[], number]> = [
+  const seedWeeks: Array<
+    [string, string, string, string, string, string, string, string, string, Record<string, string>, string[], number]
+  > = [
     [
       "w1", "2027-01", "Semana 1", "Culto da Família", "Qui 07/01", "20:00", "Dom 10/01", "19:00", "Ana Silva",
       { Ministro: "Ana Silva", Backing: "Carla Rocha", Violão: "Ana Silva", Guitarra: "Pedro Lima", Teclado: "Mateus Oliveira", Baixo: "Lucas Mendes", Bateria: "Rafael Souza" },
@@ -136,13 +161,12 @@ function initSchemaAndSeed(db: DatabaseSync) {
   ];
 
   for (const w of seedWeeks) {
-    insertWeek.run(w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], JSON.stringify(w[9]), JSON.stringify(w[10]), w[11]);
+    await client.execute({
+      sql: `INSERT INTO weeks (id, month_id, label, title, rehearsal_date, rehearsal_time, service_date, service_time, minister_name, roster_json, setlist_json, sort_order)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], JSON.stringify(w[9]), JSON.stringify(w[10]), w[11]],
+    });
   }
-
-  const insertAvail = db.prepare(`
-    INSERT INTO availability (user_id, week_id, thu_ok, sun_ok, reason, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `);
 
   const availSeed: Array<[string, string, number, number, string]> = [
     ["u1", "w2", 0, 1, "Faculdade na quinta à noite"],
@@ -155,15 +179,16 @@ function initSchemaAndSeed(db: DatabaseSync) {
   ];
 
   for (const a of availSeed) {
-    insertAvail.run(a[0], a[1], a[2], a[3], a[4], now);
+    await client.execute({
+      sql: `INSERT INTO availability (user_id, week_id, thu_ok, sun_ok, reason, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)`,
+      args: [a[0], a[1], a[2], a[3], a[4], now],
+    });
   }
 
-  const insertSong = db.prepare(`
-    INSERT INTO songs (id, title, artist, bpm, level, category, x, y, keys_json, youtube_url, cifra_url)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-
-  const seedSongs: Array<[string, string, string, string, SongLevel, string, number, number, Array<{ minister: string; key: string }>]> = [
+  const seedSongs: Array<
+    [string, string, string, string, SongLevel, string, number, number, Array<{ minister: string; key: string }>]
+  > = [
     ["song1", "Bondade de Deus", "Isaías Saad", "63 BPM • 4/4", "Dominada", "Adoração", 18, 54, [
       { minister: "Ana Silva", key: "G" }, { minister: "Lucas Mendes", key: "E" }, { minister: "Carla Rocha", key: "A" },
     ]],
@@ -185,150 +210,102 @@ function initSchemaAndSeed(db: DatabaseSync) {
   ];
 
   for (const s of seedSongs) {
-    insertSong.run(s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], JSON.stringify(s[8]), "", "");
+    await client.execute({
+      sql: `INSERT INTO songs (id, title, artist, bpm, level, category, x, y, keys_json, youtube_url, cifra_url)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], JSON.stringify(s[8]), "", ""],
+    });
   }
 }
 
-export function getDb(): DatabaseSync {
-  if (globalForDb.__louvorDb) {
-    return globalForDb.__louvorDb;
+export async function getDb(): Promise<Client> {
+  const client = getClient();
+  if (!globalForDb.__raflowInitPromise) {
+    globalForDb.__raflowInitPromise = initSchemaAndSeed(client).catch((err) => {
+      globalForDb.__raflowInitPromise = undefined;
+      throw err;
+    });
   }
-
-  const dataDir = path.join(process.cwd(), "data");
-  if (!fs.existsSync(dataDir)) {
-    fs.mkdirSync(dataDir, { recursive: true });
-  }
-
-  const dbPath = path.join(dataDir, "louvor.db");
-  const db = new DatabaseSync(dbPath);
-  initSchemaAndSeed(db);
-  globalForDb.__louvorDb = db;
-  return db;
+  await globalForDb.__raflowInitPromise;
+  return client;
 }
 
-interface RawUserRow {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  password_hash: string | null;
-  auth_provider: AuthProvider;
-  google_sub: string | null;
-  roles_json: string;
-  access_level: AccessLevel;
-  status: UserStatus;
-  created_at: string;
-}
-
-export function mapUserRow(row: RawUserRow): PublicUser {
+export function mapUserRow(row: Record<string, unknown>): PublicUser {
   return {
-    id: row.id,
-    name: row.name,
-    email: row.email,
-    phone: row.phone,
-    authProvider: row.auth_provider,
-    roles: JSON.parse(row.roles_json || "[]"),
-    accessLevel: row.access_level,
-    status: row.status,
-    createdAt: row.created_at,
+    id: String(row.id),
+    name: String(row.name),
+    email: String(row.email),
+    phone: String(row.phone || ""),
+    authProvider: String(row.auth_provider) as AuthProvider,
+    roles: JSON.parse(String(row.roles_json || "[]")),
+    accessLevel: String(row.access_level) as AccessLevel,
+    status: String(row.status) as UserStatus,
+    createdAt: String(row.created_at),
   };
 }
 
-export function listUsers(): PublicUser[] {
-  const db = getDb();
-  const rows = db
-    .prepare("SELECT id, name, email, phone, password_hash, auth_provider, google_sub, roles_json, access_level, status, created_at FROM users ORDER BY created_at DESC")
-    .all() as unknown as RawUserRow[];
-  return rows.map(mapUserRow);
+export async function listUsers(): Promise<PublicUser[]> {
+  const db = await getDb();
+  const res = await db.execute(
+    "SELECT id, name, email, phone, auth_provider, roles_json, access_level, status, created_at FROM users ORDER BY created_at DESC"
+  );
+  return res.rows.map((r) => mapUserRow(r as unknown as Record<string, unknown>));
 }
 
-export function listWeeks(): WeekSchedule[] {
-  const db = getDb();
-  const rows = db
-    .prepare("SELECT * FROM weeks ORDER BY sort_order ASC, id ASC")
-    .all() as Array<{
-      id: string;
-      month_id: string;
-      label: string;
-      title: string;
-      rehearsal_date: string;
-      rehearsal_time: string;
-      service_date: string;
-      service_time: string;
-      minister_name: string;
-      roster_json: string;
-      setlist_json: string;
-      sort_order: number;
-    }>;
-
-  return rows.map((r) => ({
-    id: r.id,
-    monthId: r.month_id,
-    label: r.label,
-    title: r.title,
-    rehearsalDate: r.rehearsal_date,
-    rehearsalTime: r.rehearsal_time,
-    serviceDate: r.service_date,
-    serviceTime: r.service_time,
-    ministerName: r.minister_name,
-    roster: JSON.parse(r.roster_json || "{}"),
-    setlist: JSON.parse(r.setlist_json || "[]"),
-    sortOrder: r.sort_order,
+export async function listWeeks(): Promise<WeekSchedule[]> {
+  const db = await getDb();
+  const res = await db.execute(
+    "SELECT * FROM weeks ORDER BY sort_order ASC, id ASC"
+  );
+  return res.rows.map((r) => ({
+    id: String(r.id),
+    monthId: String(r.month_id),
+    label: String(r.label),
+    title: String(r.title),
+    rehearsalDate: String(r.rehearsal_date),
+    rehearsalTime: String(r.rehearsal_time),
+    serviceDate: String(r.service_date),
+    serviceTime: String(r.service_time),
+    ministerName: String(r.minister_name || ""),
+    roster: JSON.parse(String(r.roster_json || "{}")),
+    setlist: JSON.parse(String(r.setlist_json || "[]")),
+    sortOrder: Number(r.sort_order || 0),
   }));
 }
 
-export function listAvailability(userId?: string): AvailabilityEntry[] {
-  const db = getDb();
-  const rows = (
-    userId
-      ? db.prepare("SELECT * FROM availability WHERE user_id = ?").all(userId)
-      : db.prepare("SELECT * FROM availability").all()
-  ) as Array<{
-    user_id: string;
-    week_id: string;
-    thu_ok: number;
-    sun_ok: number;
-    reason: string;
-    updated_at: string;
-  }>;
+export async function listAvailability(userId?: string): Promise<AvailabilityEntry[]> {
+  const db = await getDb();
+  const res = userId
+    ? await db.execute({
+        sql: "SELECT * FROM availability WHERE user_id = ?",
+        args: [userId],
+      })
+    : await db.execute("SELECT * FROM availability");
 
-  return rows.map((r) => ({
-    userId: r.user_id,
-    weekId: r.week_id,
-    thuOk: r.thu_ok === 1,
-    sunOk: r.sun_ok === 1,
-    reason: r.reason,
-    updatedAt: r.updated_at,
+  return res.rows.map((r) => ({
+    userId: String(r.user_id),
+    weekId: String(r.week_id),
+    thuOk: Number(r.thu_ok) === 1,
+    sunOk: Number(r.sun_ok) === 1,
+    reason: String(r.reason || ""),
+    updatedAt: String(r.updated_at),
   }));
 }
 
-export function listSongs(): SongItem[] {
-  const db = getDb();
-  const rows = db.prepare("SELECT * FROM songs ORDER BY title ASC").all() as Array<{
-    id: string;
-    title: string;
-    artist: string;
-    bpm: string;
-    level: SongLevel;
-    category: string;
-    x: number;
-    y: number;
-    keys_json: string;
-    youtube_url: string;
-    cifra_url: string;
-  }>;
-
-  return rows.map((r) => ({
-    id: r.id,
-    title: r.title,
-    artist: r.artist,
-    bpm: r.bpm,
-    level: r.level,
-    category: r.category,
-    x: r.x,
-    y: r.y,
-    keys: JSON.parse(r.keys_json || "[]"),
-    youtubeUrl: r.youtube_url || "",
-    cifraUrl: r.cifra_url || "",
+export async function listSongs(): Promise<SongItem[]> {
+  const db = await getDb();
+  const res = await db.execute("SELECT * FROM songs ORDER BY title ASC");
+  return res.rows.map((r) => ({
+    id: String(r.id),
+    title: String(r.title),
+    artist: String(r.artist),
+    bpm: String(r.bpm),
+    level: String(r.level) as SongLevel,
+    category: String(r.category),
+    x: Number(r.x),
+    y: Number(r.y),
+    keys: JSON.parse(String(r.keys_json || "[]")),
+    youtubeUrl: String(r.youtube_url || ""),
+    cifraUrl: String(r.cifra_url || ""),
   }));
 }

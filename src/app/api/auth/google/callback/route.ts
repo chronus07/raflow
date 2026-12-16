@@ -65,40 +65,46 @@ export async function GET(request: Request) {
     };
 
     const email = profile.email.toLowerCase();
-    const db = getDb();
-    let userRow = db
-      .prepare("SELECT * FROM users WHERE LOWER(email) = ? OR google_sub = ?")
-      .get(email, profile.id) as Parameters<typeof mapUserRow>[0] | undefined;
+    const db = await getDb();
+    const findRes = await db.execute({
+      sql: "SELECT * FROM users WHERE LOWER(email) = ? OR google_sub = ?",
+      args: [email, profile.id],
+    });
+    let userRow = findRes.rows[0] as Record<string, unknown> | undefined;
 
     if (!userRow) {
       const id = "u_" + crypto.randomUUID().slice(0, 8);
       const now = new Date().toISOString();
-      db.prepare(
-        `INSERT INTO users (id, name, email, phone, password_hash, auth_provider, google_sub, roles_json, access_level, status, created_at)
-         VALUES (?, ?, ?, '', NULL, 'google', ?, '[]', 'Músico', 'PENDING', ?)`
-      ).run(id, profile.name || email, email, profile.id, now);
+      await db.execute({
+        sql: `INSERT INTO users (id, name, email, phone, password_hash, auth_provider, google_sub, roles_json, access_level, status, created_at)
+              VALUES (?, ?, ?, '', NULL, 'google', ?, '[]', 'Músico', 'PENDING', ?)`,
+        args: [id, profile.name || email, email, profile.id, now],
+      });
 
       return NextResponse.redirect(`${origin}/login?pending=1`);
     }
 
-    // Link Google sub if account existed by email
-    db.prepare("UPDATE users SET google_sub = ?, auth_provider = 'google' WHERE id = ?").run(
-      profile.id,
-      userRow.id
-    );
-    userRow = db
-      .prepare("SELECT * FROM users WHERE id = ?")
-      .get(userRow.id) as Parameters<typeof mapUserRow>[0];
+    await db.execute({
+      sql: "UPDATE users SET google_sub = ?, auth_provider = 'google' WHERE id = ?",
+      args: [profile.id, String(userRow.id)],
+    });
 
-    if (userRow.status === "PENDING") {
+    const refreshed = await db.execute({
+      sql: "SELECT * FROM users WHERE id = ?",
+      args: [String(userRow.id)],
+    });
+    userRow = refreshed.rows[0] as unknown as Record<string, unknown>;
+    const mapped = mapUserRow(userRow);
+
+    if (mapped.status === "PENDING") {
       return NextResponse.redirect(`${origin}/login?pending=1`);
     }
 
-    if (userRow.status === "BLOCKED") {
+    if (mapped.status === "BLOCKED") {
       return NextResponse.redirect(`${origin}/login?blocked=1`);
     }
 
-    await setSessionCookie(userRow.id);
+    await setSessionCookie(mapped.id);
     return NextResponse.redirect(`${origin}/`);
   } catch {
     return NextResponse.redirect(`${origin}/login?oauth_error=unknown`);

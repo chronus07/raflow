@@ -16,18 +16,12 @@ export async function PUT(
     const { id: weekId } = await context.params;
     const body = await request.json();
 
-    const db = getDb();
-    const existing = db
-      .prepare("SELECT * FROM weeks WHERE id = ?")
-      .get(weekId) as
-      | {
-          id: string;
-          title: string;
-          minister_name: string;
-          roster_json: string;
-          setlist_json: string;
-        }
-      | undefined;
+    const db = await getDb();
+    const existingRes = await db.execute({
+      sql: "SELECT * FROM weeks WHERE id = ?",
+      args: [weekId],
+    });
+    const existing = existingRes.rows[0];
 
     if (!existing) {
       return NextResponse.json({ error: "Semana não encontrada." }, { status: 404 });
@@ -36,20 +30,21 @@ export async function PUT(
     const roster: Record<string, string> =
       body.roster && typeof body.roster === "object"
         ? body.roster
-        : JSON.parse(existing.roster_json || "{}");
+        : JSON.parse(String(existing.roster_json || "{}"));
 
     const setlist: string[] = Array.isArray(body.setlist)
       ? body.setlist.map(String)
-      : JSON.parse(existing.setlist_json || "[]");
+      : JSON.parse(String(existing.setlist_json || "[]"));
 
     const title =
       typeof body.title === "string" && body.title.trim()
         ? body.title.trim()
-        : existing.title;
+        : String(existing.title);
 
-    // Server-side validation: every assigned person MUST be ACTIVE, have the role, and be available on BOTH Thu and Sun
-    const users = listUsers();
-    const availList = listAvailability();
+    const [users, availList] = await Promise.all([
+      listUsers(),
+      listAvailability(),
+    ]);
 
     for (const [roleName, personName] of Object.entries(roster)) {
       if (!personName) continue;
@@ -82,19 +77,20 @@ export async function PUT(
     const ministerName =
       typeof body.ministerName === "string"
         ? body.ministerName
-        : roster.Ministro || existing.minister_name;
+        : roster.Ministro || String(existing.minister_name || "");
 
-    db.prepare(
-      "UPDATE weeks SET title = ?, minister_name = ?, roster_json = ?, setlist_json = ? WHERE id = ?"
-    ).run(
-      title,
-      ministerName,
-      JSON.stringify(roster),
-      JSON.stringify(setlist),
-      weekId
-    );
+    await db.execute({
+      sql: "UPDATE weeks SET title = ?, minister_name = ?, roster_json = ?, setlist_json = ? WHERE id = ?",
+      args: [
+        title,
+        ministerName,
+        JSON.stringify(roster),
+        JSON.stringify(setlist),
+        weekId,
+      ],
+    });
 
-    return NextResponse.json({ weeks: listWeeks() });
+    return NextResponse.json({ weeks: await listWeeks() });
   } catch {
     return NextResponse.json(
       { error: "Erro ao atualizar escala da semana." },
@@ -113,7 +109,7 @@ export async function DELETE(
   }
 
   const { id: weekId } = await context.params;
-  const db = getDb();
-  db.prepare("DELETE FROM weeks WHERE id = ?").run(weekId);
-  return NextResponse.json({ weeks: listWeeks() });
+  const db = await getDb();
+  await db.execute({ sql: "DELETE FROM weeks WHERE id = ?", args: [weekId] });
+  return NextResponse.json({ weeks: await listWeeks() });
 }

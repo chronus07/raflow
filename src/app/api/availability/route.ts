@@ -19,30 +19,32 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Semana inválida." }, { status: 400 });
     }
 
-    const db = getDb();
-    const weekRow = db
-      .prepare("SELECT id, roster_json FROM weeks WHERE id = ?")
-      .get(weekId) as { id: string; roster_json: string } | undefined;
+    const db = await getDb();
+    const weekRes = await db.execute({
+      sql: "SELECT id, roster_json FROM weeks WHERE id = ?",
+      args: [weekId],
+    });
+    const weekRow = weekRes.rows[0];
 
     if (!weekRow) {
       return NextResponse.json({ error: "Semana não encontrada." }, { status: 404 });
     }
 
     const now = new Date().toISOString();
-    db.prepare(
-      `INSERT INTO availability (user_id, week_id, thu_ok, sun_ok, reason, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(user_id, week_id) DO UPDATE SET
-         thu_ok = excluded.thu_ok,
-         sun_ok = excluded.sun_ok,
-         reason = excluded.reason,
-         updated_at = excluded.updated_at`
-    ).run(auth.user.id, weekId, thuOk ? 1 : 0, sunOk ? 1 : 0, reason, now);
+    await db.execute({
+      sql: `INSERT INTO availability (user_id, week_id, thu_ok, sun_ok, reason, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, week_id) DO UPDATE SET
+              thu_ok = excluded.thu_ok,
+              sun_ok = excluded.sun_ok,
+              reason = excluded.reason,
+              updated_at = excluded.updated_at`,
+      args: [auth.user.id, weekId, thuOk ? 1 : 0, sunOk ? 1 : 0, reason, now],
+    });
 
-    // Enforce consistency: if user is now unavailable (either Thu or Sun), remove them from that week's roster
-    let removedFromRoles: string[] = [];
+    const removedFromRoles: string[] = [];
     if (!thuOk || !sunOk) {
-      const roster = JSON.parse(weekRow.roster_json || "{}") as Record<string, string>;
+      const roster = JSON.parse(String(weekRow.roster_json || "{}")) as Record<string, string>;
       let changed = false;
       for (const [role, assignedName] of Object.entries(roster)) {
         if (assignedName === auth.user.name) {
@@ -52,17 +54,17 @@ export async function PUT(request: Request) {
         }
       }
       if (changed) {
-        db.prepare("UPDATE weeks SET roster_json = ? WHERE id = ?").run(
-          JSON.stringify(roster),
-          weekId
-        );
+        await db.execute({
+          sql: "UPDATE weeks SET roster_json = ? WHERE id = ?",
+          args: [JSON.stringify(roster), weekId],
+        });
       }
     }
 
     return NextResponse.json({
       ok: true,
       removedFromRoles,
-      availability: listAvailability(
+      availability: await listAvailability(
         auth.user.accessLevel === "Líder" ? undefined : auth.user.id
       ),
     });

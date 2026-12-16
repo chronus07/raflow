@@ -16,12 +16,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const db = getDb();
-    const row = db
-      .prepare("SELECT * FROM users WHERE LOWER(email) = ?")
-      .get(email) as
-      | (Parameters<typeof mapUserRow>[0] & { password_hash: string | null })
-      | undefined;
+    const db = await getDb();
+    const res = await db.execute({
+      sql: "SELECT * FROM users WHERE LOWER(email) = ?",
+      args: [email],
+    });
+    const row = res.rows[0] as Record<string, unknown> | undefined;
 
     if (!row || !row.password_hash) {
       return NextResponse.json(
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const valid = await bcrypt.compare(password, row.password_hash);
+    const valid = await bcrypt.compare(password, String(row.password_hash));
     if (!valid) {
       return NextResponse.json(
         { error: "E-mail ou senha inválidos." },
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       );
     }
 
-    await setSessionCookie(row.id);
+    await setSessionCookie(String(row.id));
     return NextResponse.json({ user: mapUserRow(row) });
   } catch {
     return NextResponse.json(

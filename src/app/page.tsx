@@ -12,9 +12,13 @@ export default async function HomePage() {
   }
 
   const isLeader = user.accessLevel === "Líder";
-  const allUsers = listUsers();
-  const weeks = listWeeks();
-  const songs = listSongs();
+  const [allUsers, weeks, songs, availability] = await Promise.all([
+    listUsers(),
+    listWeeks(),
+    listSongs(),
+    isLeader ? listAvailability() : listAvailability(user.id),
+  ]);
+
   const members = allUsers.filter((u) => u.status === "ACTIVE");
   const pendingUsers = isLeader
     ? allUsers.filter((u) => u.status === "PENDING")
@@ -22,9 +26,6 @@ export default async function HomePage() {
   const blockedUsers = isLeader
     ? allUsers.filter((u) => u.status === "BLOCKED")
     : [];
-  const availability = isLeader
-    ? listAvailability()
-    : listAvailability(user.id);
 
   return (
     <PortalApp

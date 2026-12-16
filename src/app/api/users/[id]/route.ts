@@ -14,13 +14,13 @@ export async function PATCH(
   try {
     const { id } = await context.params;
     const body = await request.json();
-    const db = getDb();
+    const db = await getDb();
 
-    const existing = db
-      .prepare("SELECT id, access_level, status, roles_json FROM users WHERE id = ?")
-      .get(id) as
-      | { id: string; access_level: string; status: string; roles_json: string }
-      | undefined;
+    const existingRes = await db.execute({
+      sql: "SELECT id, access_level, status, roles_json FROM users WHERE id = ?",
+      args: [id],
+    });
+    const existing = existingRes.rows[0];
 
     if (!existing) {
       return NextResponse.json({ error: "Usuário não encontrado." }, { status: 404 });
@@ -37,21 +37,22 @@ export async function PATCH(
       body.accessLevel
     )
       ? body.accessLevel
-      : existing.access_level;
+      : String(existing.access_level);
 
     const status = ["PENDING", "ACTIVE", "BLOCKED"].includes(body.status)
       ? body.status
-      : existing.status;
+      : String(existing.status);
 
     const rolesJson = Array.isArray(body.roles)
       ? JSON.stringify(body.roles.map(String))
-      : existing.roles_json;
+      : String(existing.roles_json);
 
-    db.prepare(
-      "UPDATE users SET access_level = ?, status = ?, roles_json = ? WHERE id = ?"
-    ).run(accessLevel, status, rolesJson, id);
+    await db.execute({
+      sql: "UPDATE users SET access_level = ?, status = ?, roles_json = ? WHERE id = ?",
+      args: [accessLevel, status, rolesJson, id],
+    });
 
-    return NextResponse.json({ users: listUsers() });
+    return NextResponse.json({ users: await listUsers() });
   } catch {
     return NextResponse.json(
       { error: "Erro ao atualizar permissões do usuário." },
@@ -77,7 +78,7 @@ export async function DELETE(
     );
   }
 
-  const db = getDb();
-  db.prepare("DELETE FROM users WHERE id = ?").run(id);
-  return NextResponse.json({ users: listUsers() });
+  const db = await getDb();
+  await db.execute({ sql: "DELETE FROM users WHERE id = ?", args: [id] });
+  return NextResponse.json({ users: await listUsers() });
 }

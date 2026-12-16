@@ -6,7 +6,7 @@ import type { PublicUser } from "./types";
 export const SESSION_COOKIE = "louvor_session";
 
 function getSecretKey(): Uint8Array {
-  const secret = process.env.AUTH_SECRET || "louvorflow-dev-fallback-secret-change-me";
+  const secret = process.env.AUTH_SECRET || "raflow-dev-fallback-secret-change-me";
   return new TextEncoder().encode(secret);
 }
 
@@ -44,15 +44,15 @@ export async function getSessionUser(): Promise<PublicUser | null> {
     const { payload } = await jwtVerify(token, getSecretKey());
     if (!payload.sub || typeof payload.sub !== "string") return null;
 
-    const db = getDb();
-    const row = db
-      .prepare(
-        "SELECT id, name, email, phone, password_hash, auth_provider, google_sub, roles_json, access_level, status, created_at FROM users WHERE id = ?"
-      )
-      .get(payload.sub) as Parameters<typeof mapUserRow>[0] | undefined;
+    const db = await getDb();
+    const res = await db.execute({
+      sql: "SELECT id, name, email, phone, auth_provider, roles_json, access_level, status, created_at FROM users WHERE id = ?",
+      args: [payload.sub],
+    });
 
+    const row = res.rows[0];
     if (!row) return null;
-    return mapUserRow(row);
+    return mapUserRow(row as unknown as Record<string, unknown>);
   } catch {
     return null;
   }

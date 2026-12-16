@@ -26,12 +26,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const db = getDb();
-    const existing = db
-      .prepare("SELECT id, status FROM users WHERE LOWER(email) = ?")
-      .get(email) as { id: string; status: string } | undefined;
+    const db = await getDb();
+    const existingRes = await db.execute({
+      sql: "SELECT id FROM users WHERE LOWER(email) = ?",
+      args: [email],
+    });
 
-    if (existing) {
+    if (existingRes.rows.length > 0) {
       return NextResponse.json(
         { error: "Já existe um cadastro com este e-mail." },
         { status: 409 }
@@ -42,18 +43,20 @@ export async function POST(request: Request) {
     const passwordHash = await bcrypt.hash(password, 10);
     const now = new Date().toISOString();
 
-    db.prepare(
-      `INSERT INTO users (id, name, email, phone, password_hash, auth_provider, roles_json, access_level, status, created_at)
-       VALUES (?, ?, ?, ?, ?, 'email', ?, 'Músico', 'PENDING', ?)`
-    ).run(id, name, email, phone, passwordHash, JSON.stringify(roles), now);
+    await db.execute({
+      sql: `INSERT INTO users (id, name, email, phone, password_hash, auth_provider, roles_json, access_level, status, created_at)
+            VALUES (?, ?, ?, ?, ?, 'email', ?, 'Músico', 'PENDING', ?)`,
+      args: [id, name, email, phone, passwordHash, JSON.stringify(roles), now],
+    });
 
-    const created = db
-      .prepare("SELECT * FROM users WHERE id = ?")
-      .get(id) as Parameters<typeof mapUserRow>[0];
+    const createdRes = await db.execute({
+      sql: "SELECT * FROM users WHERE id = ?",
+      args: [id],
+    });
 
     return NextResponse.json(
       {
-        user: mapUserRow(created),
+        user: mapUserRow(createdRes.rows[0] as unknown as Record<string, unknown>),
         message: "Solicitação enviada! Aguarde a aprovação do líder para acessar.",
       },
       { status: 201 }

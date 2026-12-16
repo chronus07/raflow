@@ -10,16 +10,16 @@ export async function GET() {
 
   const { user } = auth;
   const isLeader = user.accessLevel === "Líder";
-  const allUsers = listUsers();
-  const weeks = listWeeks();
-  const songs = listSongs();
+  const [allUsers, weeks, songs, availability] = await Promise.all([
+    listUsers(),
+    listWeeks(),
+    listSongs(),
+    isLeader ? listAvailability() : listAvailability(user.id),
+  ]);
 
-  // Regular members see active member names/roles for schedule display and their own availability.
-  // Leaders receive full availability matrix and pending user queue.
   const members = allUsers.filter((u) => u.status === "ACTIVE");
   const pendingUsers = isLeader ? allUsers.filter((u) => u.status === "PENDING") : [];
   const blockedUsers = isLeader ? allUsers.filter((u) => u.status === "BLOCKED") : [];
-  const availability = isLeader ? listAvailability() : listAvailability(user.id);
 
   return NextResponse.json({
     user,

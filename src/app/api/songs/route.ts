@@ -36,13 +36,14 @@ export async function POST(request: Request) {
     }
 
     const id = "song_" + crypto.randomUUID().slice(0, 8);
-    const db = getDb();
-    db.prepare(
-      `INSERT INTO songs (id, title, artist, bpm, level, category, x, y, keys_json, youtube_url, cifra_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(id, title, artist, bpm, level, category, x, y, JSON.stringify(keys), youtubeUrl, cifraUrl);
+    const db = await getDb();
+    await db.execute({
+      sql: `INSERT INTO songs (id, title, artist, bpm, level, category, x, y, keys_json, youtube_url, cifra_url)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [id, title, artist, bpm, level, category, x, y, JSON.stringify(keys), youtubeUrl, cifraUrl],
+    });
 
-    return NextResponse.json({ songs: listSongs() }, { status: 201 });
+    return NextResponse.json({ songs: await listSongs() }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Erro ao criar música." }, { status: 500 });
   }

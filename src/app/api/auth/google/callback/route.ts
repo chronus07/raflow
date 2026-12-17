@@ -119,32 +119,41 @@ export async function GET(request: Request) {
     userRow = refreshed.rows[0] as unknown as Record<string, unknown>;
     const mapped = mapUserRow(userRow);
 
-    if (mapped.status === "PENDING") {
-      if (!mapped.phone || !mapped.birthDate || mapped.roles.length === 0) {
-        const pendingToken = await new SignJWT({ sub: mapped.id, email: mapped.email, name: mapped.name })
-          .setProtectedHeader({ alg: "HS256" })
-          .setExpirationTime("30m")
-          .sign(getSecretKey());
-
-        cookieStore.set("raflow_google_pending", pendingToken, {
-          httpOnly: true,
-          sameSite: "lax",
-          path: "/",
-          maxAge: 60 * 30,
-        });
-
-        const params = new URLSearchParams({
-          complete_google: "1",
-          name: mapped.name,
-          email: mapped.email,
-        });
-        return NextResponse.redirect(`${origin}/login?${params.toString()}`);
-      }
-      return NextResponse.redirect(`${origin}/login?pending=1`);
-    }
-
     if (mapped.status === "BLOCKED") {
       return NextResponse.redirect(`${origin}/login?blocked=1`);
+    }
+
+    if (!mapped.phone || !mapped.birthDate || mapped.roles.length === 0) {
+      const pendingToken = await new SignJWT({
+        sub: mapped.id,
+        email: mapped.email,
+        name: mapped.name,
+      })
+        .setProtectedHeader({ alg: "HS256" })
+        .setExpirationTime("30m")
+        .sign(getSecretKey());
+
+      cookieStore.set("raflow_google_pending", pendingToken, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 30,
+      });
+
+      const params = new URLSearchParams({
+        complete_google: "1",
+        name: mapped.name,
+        email: mapped.email,
+      });
+      if (mapped.phone) params.set("phone", mapped.phone);
+      if (mapped.birthDate) params.set("birthDate", mapped.birthDate);
+      if (mapped.roles.length > 0) params.set("roles", mapped.roles.join(","));
+
+      return NextResponse.redirect(`${origin}/login?${params.toString()}`);
+    }
+
+    if (mapped.status === "PENDING") {
+      return NextResponse.redirect(`${origin}/login?pending=1`);
     }
 
     await setSessionCookie(mapped.id);

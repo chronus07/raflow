@@ -96,11 +96,16 @@ function LoginFormContent() {
 
   // Register state
   const [regName, setRegName] = useState(() => searchParams.get("name") || "");
-  const [regPhone, setRegPhone] = useState("");
-  const [regBirthDate, setRegBirthDate] = useState("");
+  const [regPhone, setRegPhone] = useState(() => searchParams.get("phone") || "");
+  const [regBirthDate, setRegBirthDate] = useState(
+    () => searchParams.get("birthDate") || ""
+  );
   const [regEmail, setRegEmail] = useState(() => searchParams.get("email") || "");
   const [regPassword, setRegPassword] = useState("");
-  const [regRoles, setRegRoles] = useState<string[]>([]);
+  const [regRoles, setRegRoles] = useState<string[]>(() => {
+    const raw = searchParams.get("roles") || "";
+    return raw ? raw.split(",").filter(Boolean) : [];
+  });
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();

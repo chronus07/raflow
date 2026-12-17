@@ -6,7 +6,7 @@ import {
   type AccessLevel,
   type PublicUser,
 } from "@/lib/types";
-import { Check, X } from "lucide-react";
+import { Check, Trash2, X } from "lucide-react";
 
 interface AccessTabProps {
   currentUser: PublicUser;
@@ -33,6 +33,8 @@ export default function AccessTab({
     null
   );
   const [draftRoles, setDraftRoles] = useState<string[]>([]);
+  const [deletingUser, setDeletingUser] = useState<PublicUser | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   async function patchUser(
     id: string,
@@ -66,6 +68,27 @@ export default function AccessTab({
       }
     } catch {
       onToast("Erro ao recusar solicitação.");
+    }
+  }
+
+  async function deleteUserAccount(userToDelete: PublicUser) {
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/users/${userToDelete.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "Erro ao excluir cadastro.");
+        return;
+      }
+      setDeletingUser(null);
+      await onUpdated();
+      onToast(`Cadastro de ${userToDelete.name} excluído.`);
+    } catch {
+      onToast("Erro de conexão ao excluir cadastro.");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -254,25 +277,36 @@ export default function AccessTab({
                 </td>
                 <td className="py-3 text-right">
                   {m.id !== currentUser.id && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const nextStatus =
-                          m.status === "ACTIVE" ? "BLOCKED" : "ACTIVE";
-                        const ok = await patchUser(m.id, { status: nextStatus });
-                        if (ok)
-                          onToast(
-                            `${m.name} ${
-                              nextStatus === "ACTIVE"
-                                ? "reativado(a)"
-                                : "bloqueado(a)"
-                            }!`
-                          );
-                      }}
-                      className="text-xs font-medium px-2.5 py-1 rounded-lg border border-[var(--border)] hover:opacity-80"
-                    >
-                      {m.status === "ACTIVE" ? "Bloquear" : "Reativar"}
-                    </button>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const nextStatus =
+                            m.status === "ACTIVE" ? "BLOCKED" : "ACTIVE";
+                          const ok = await patchUser(m.id, { status: nextStatus });
+                          if (ok)
+                            onToast(
+                              `${m.name} ${
+                                nextStatus === "ACTIVE"
+                                  ? "reativado(a)"
+                                  : "bloqueado(a)"
+                              }!`
+                            );
+                        }}
+                        className="text-xs font-medium px-2.5 py-1 rounded-lg border border-[var(--border)] hover:opacity-80"
+                      >
+                        {m.status === "ACTIVE" ? "Bloquear" : "Reativar"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeletingUser(m)}
+                        title="Excluir cadastro"
+                        className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg border border-rose-500/30 text-rose-500 hover:bg-rose-500/10"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Excluir
+                      </button>
+                    </div>
                   )}
                 </td>
               </tr>
@@ -280,6 +314,48 @@ export default function AccessTab({
           </tbody>
         </table>
       </div>
+
+      {/* Modal: Confirmar Exclusão */}
+      {deletingUser && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 w-full max-w-md space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold">Excluir cadastro</h3>
+              <button
+                type="button"
+                onClick={() => setDeletingUser(null)}
+                className="p-1 text-[var(--muted)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-sm text-[var(--muted)]">
+              Tem certeza que deseja excluir permanentemente o cadastro de{" "}
+              <strong className="text-[var(--fg)]">{deletingUser.name}</strong>{" "}
+              ({deletingUser.email})? Ele também será removido das escalas em
+              que estiver alocado.
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeletingUser(null)}
+                className="px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-medium"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => deleteUserAccount(deletingUser)}
+                className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 disabled:opacity-60"
+              >
+                {deleting ? "Excluindo..." : "Confirmar Exclusão"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal: Editar Funções do Membro */}
       {editingRolesUser && (

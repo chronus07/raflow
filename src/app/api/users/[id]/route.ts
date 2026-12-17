@@ -79,6 +79,35 @@ export async function DELETE(
   }
 
   const db = await getDb();
+  const userRes = await db.execute({
+    sql: "SELECT name FROM users WHERE id = ?",
+    args: [id],
+  });
+  const deletedName = String(userRes.rows[0]?.name || "");
+
   await db.execute({ sql: "DELETE FROM users WHERE id = ?", args: [id] });
+
+  if (deletedName) {
+    const weeksRes = await db.execute("SELECT id, roster_json, minister_name FROM weeks");
+    for (const w of weeksRes.rows) {
+      const roster = JSON.parse(String(w.roster_json || "{}")) as Record<string, string>;
+      let changed = false;
+      for (const [role, person] of Object.entries(roster)) {
+        if (person === deletedName) {
+          roster[role] = "";
+          changed = true;
+        }
+      }
+      const nextMinister =
+        String(w.minister_name || "") === deletedName ? "" : String(w.minister_name || "");
+      if (changed || nextMinister !== String(w.minister_name || "")) {
+        await db.execute({
+          sql: "UPDATE weeks SET roster_json = ?, minister_name = ? WHERE id = ?",
+          args: [JSON.stringify(roster), nextMinister, String(w.id)],
+        });
+      }
+    }
+  }
+
   return NextResponse.json({ users: await listUsers() });
 }

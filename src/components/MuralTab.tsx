@@ -39,6 +39,9 @@ const BADGE_PALETTE = [
   { label: "Vermelho", value: "badge-danger" },
 ];
 
+const SLOT_START_Y = 56;
+const SLOT_STEP_Y = 238;
+
 function levelBadgeClass(level: string) {
   if (level === "Dominada") return "badge-success";
   if (level === "Em Ensaio") return "badge-warning";
@@ -178,6 +181,69 @@ export default function MuralTab({
     }
   }
 
+  async function batchReorder(
+    updates: Array<{ id: string; category: string; x: number; y: number }>
+  ) {
+    if (updates.length === 0) return;
+    try {
+      const res = await fetch("/api/songs/reorder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ updates }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "Erro ao reorganizar mural.");
+        return;
+      }
+      await onUpdated();
+    } catch {
+      onToast("Erro de conexão ao salvar mural.");
+    }
+  }
+
+  async function moveSongToSlot(
+    songId: string,
+    targetCategory: string,
+    targetSlotIdx?: number
+  ) {
+    const movingSong = songs.find((s) => s.id === songId);
+    if (!movingSong || frames.length === 0) return;
+
+    const targetFrame =
+      frames.find((f) => f.name === targetCategory) || frames[0];
+    const sourceCategory = movingSong.category;
+
+    const affectedCategories = new Set([sourceCategory, targetFrame.name]);
+    const updates: Array<{ id: string; category: string; x: number; y: number }> =
+      [];
+
+    for (const catName of affectedCategories) {
+      const frame = frames.find((f) => f.name === catName) || frames[0];
+      const list = songs
+        .filter((s) => s.id !== songId && s.category === catName)
+        .sort((a, b) => a.y - b.y);
+
+      if (catName === targetFrame.name) {
+        const insertAt =
+          targetSlotIdx === undefined
+            ? list.length
+            : Math.max(0, Math.min(list.length, targetSlotIdx));
+        list.splice(insertAt, 0, movingSong);
+      }
+
+      list.forEach((sg, idx) => {
+        const nx = frame.left + 16;
+        const ny = SLOT_START_Y + idx * SLOT_STEP_Y;
+        if (sg.x !== nx || sg.y !== ny || sg.category !== frame.name) {
+          updates.push({ id: sg.id, category: frame.name, x: nx, y: ny });
+        }
+      });
+    }
+
+    await batchReorder(updates);
+  }
+
   // Hand panning on empty canvas
   function handleViewportPointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (e.button !== 0) return;
@@ -254,7 +320,8 @@ export default function MuralTab({
     setDragPos(null);
     if (curX !== origX || curY !== origY) {
       const nextCategory = getCategoryByX(curX);
-      await patchSong(id, { x: curX, y: curY, category: nextCategory });
+      const slotIdx = Math.max(0, Math.round((curY - SLOT_START_Y) / SLOT_STEP_Y));
+      await moveSongToSlot(id, nextCategory, slotIdx);
     }
   }
 
@@ -270,10 +337,7 @@ export default function MuralTab({
     if (!canEdit || frames.length === 0) return;
     const idx = frames.findIndex((f) => f.name === song.category);
     const nextFrame = frames[(idx + 1) % frames.length];
-    await patchSong(song.id, {
-      category: nextFrame.name,
-      x: nextFrame.left + 16,
-    });
+    await moveSongToSlot(song.id, nextFrame.name);
     onToast(`"${song.title}" movida para ${nextFrame.name}`);
   }
 
@@ -282,19 +346,19 @@ export default function MuralTab({
     const rowCounts: Record<string, number> = {};
     frames.forEach((f) => (rowCounts[f.name] = 0));
 
-    await Promise.all(
-      songs.map((sg) => {
-        const frame =
-          frames.find((f) => f.name === sg.category) || frames[0];
-        const rowIdx = rowCounts[frame.name]++;
-        return patchSong(sg.id, {
-          category: frame.name,
-          x: frame.left + 16,
-          y: 54 + rowIdx * 235,
-        });
-      })
-    );
-    onToast("Cards organizados por categoria!");
+    const updates = songs.map((sg) => {
+      const frame = frames.find((f) => f.name === sg.category) || frames[0];
+      const rowIdx = rowCounts[frame.name]++;
+      return {
+        id: sg.id,
+        category: frame.name,
+        x: frame.left + 16,
+        y: SLOT_START_Y + rowIdx * SLOT_STEP_Y,
+      };
+    });
+
+    await batchReorder(updates);
+    onToast("Cards alinhados nos enquadramentos!");
   }
 
   function openCreateSongModal() {
@@ -328,7 +392,6 @@ export default function MuralTab({
 
     if (editingSong) {
       const catChanged = editingSong.category !== chosenCat;
-      const catCount = songs.filter((s) => s.category === chosenCat).length;
       await patchSong(editingSong.id, {
         title: newTitle.trim(),
         artist: newArtist.trim() || "Ministério Local",
@@ -336,10 +399,10 @@ export default function MuralTab({
         category: chosenCat,
         youtubeUrl: newYoutube.trim(),
         cifraUrl: newCifra.trim(),
-        ...(catChanged
-          ? { x: (frame?.left ?? 8) + 16, y: 54 + catCount * 235 }
-          : {}),
       });
+      if (catChanged) {
+        await moveSongToSlot(editingSong.id, chosenCat);
+      }
       setShowNewModal(false);
       setEditingSong(null);
       onToast(`"${newTitle.trim()}" atualizada!`);
@@ -757,6 +820,31 @@ export default function MuralTab({
               </div>
             </div>
           ))}
+
+          {/* Snap Slot Ghost Preview while dragging */}
+          {dragPos && frames.length > 0 && (() => {
+            const targetCat = getCategoryByX(dragPos.x);
+            const targetFrame = frames.find((f) => f.name === targetCat) || frames[0];
+            const colSongsCount = songs.filter(
+              (s) => s.id !== dragPos.id && s.category === targetFrame.name
+            ).length;
+            const rawSlot = Math.max(
+              0,
+              Math.round((dragPos.y - SLOT_START_Y) / SLOT_STEP_Y)
+            );
+            const clampedSlot = Math.min(colSongsCount, rawSlot);
+            return (
+              <div
+                style={{
+                  left: `${targetFrame.left + 16}px`,
+                  top: `${SLOT_START_Y + clampedSlot * SLOT_STEP_Y}px`,
+                  width: "320px",
+                  height: "196px",
+                }}
+                className="absolute rounded-2xl border-2 border-dashed border-[var(--primary)] bg-[var(--primary)]/10 pointer-events-none z-0 transition-all duration-75"
+              />
+            );
+          })()}
 
           {/* Song Cards */}
           {filteredSongs.map((sg) => {

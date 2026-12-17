@@ -9,7 +9,7 @@ import {
   type SongItem,
   type WeekSchedule,
 } from "@/lib/types";
-import { Plus, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Trash2, X } from "lucide-react";
 
 interface ScheduleTabProps {
   weeks: WeekSchedule[];
@@ -42,6 +42,7 @@ export default function ScheduleTab({
 }: ScheduleTabProps) {
   const [songToAdd, setSongToAdd] = useState<string>(songs[0]?.id || "");
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
+  const [editingKeyIdx, setEditingKeyIdx] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [showNewWeekModal, setShowNewWeekModal] = useState(false);
   const [newLabel, setNewLabel] = useState("Semana 5");
@@ -176,6 +177,7 @@ export default function ScheduleTab({
         delete copy[`${song.id}:${minister}`];
         return copy;
       });
+      setEditingKeyIdx(null);
       await onUpdated();
       onToast(`Tom ${formattedKey} salvo no mural para ${minister}!`);
     } catch {
@@ -501,52 +503,86 @@ export default function ScheduleTab({
                           })}
                         </select>
 
-                        {mk ? (
-                          <span className="badge-info px-2.5 py-1 rounded-lg text-xs font-bold">
-                            Tom: {mk.key}
-                          </span>
-                        ) : songMinister ? (
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              disabled={saving}
-                              value={
-                                keyDrafts[`${sg.id}:${songMinister}`] || ""
-                              }
-                              onChange={(e) =>
-                                setKeyDrafts((prev) => ({
-                                  ...prev,
-                                  [`${sg.id}:${songMinister}`]: e.target.value,
-                                }))
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  handleSaveInlineKey(
-                                    sg,
-                                    songMinister,
-                                    keyDrafts[`${sg.id}:${songMinister}`] || ""
-                                  );
-                                }
-                              }}
-                              placeholder="Tom (ex: G)"
-                              className="w-24 px-2 py-1 rounded-lg bg-[var(--card)] border border-amber-500/50 text-xs"
-                            />
+                        {songMinister ? (
+                          mk && editingKeyIdx !== idx ? (
                             <button
                               type="button"
                               disabled={saving}
-                              onClick={() =>
-                                handleSaveInlineKey(
-                                  sg,
-                                  songMinister,
-                                  keyDrafts[`${sg.id}:${songMinister}`] || ""
-                                )
-                              }
-                              className="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold hover:opacity-95"
+                              onClick={() => {
+                                setKeyDrafts((prev) => ({
+                                  ...prev,
+                                  [`${sg.id}:${songMinister}`]: mk.key,
+                                }));
+                                setEditingKeyIdx(idx);
+                              }}
+                              title="Clique para alterar o tom deste ministro"
+                              className="badge-info inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold hover:opacity-85 transition"
                             >
-                              Salvar tom
+                              <span>Tom: {mk.key}</span>
+                              <Pencil className="w-3 h-3 opacity-80" />
                             </button>
-                          </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                disabled={saving}
+                                value={
+                                  keyDrafts[`${sg.id}:${songMinister}`] ??
+                                  mk?.key ??
+                                  ""
+                                }
+                                onChange={(e) =>
+                                  setKeyDrafts((prev) => ({
+                                    ...prev,
+                                    [`${sg.id}:${songMinister}`]:
+                                      e.target.value,
+                                  }))
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    handleSaveInlineKey(
+                                      sg,
+                                      songMinister,
+                                      keyDrafts[`${sg.id}:${songMinister}`] ??
+                                        mk?.key ??
+                                        ""
+                                    );
+                                  } else if (e.key === "Escape") {
+                                    setEditingKeyIdx(null);
+                                  }
+                                }}
+                                placeholder="Tom (ex: G)"
+                                className="w-24 px-2 py-1 rounded-lg bg-[var(--card)] border border-amber-500/50 text-xs"
+                              />
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() =>
+                                  handleSaveInlineKey(
+                                    sg,
+                                    songMinister,
+                                    keyDrafts[`${sg.id}:${songMinister}`] ??
+                                      mk?.key ??
+                                      ""
+                                  )
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold hover:opacity-95"
+                              >
+                                Salvar tom
+                              </button>
+                              {mk && (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingKeyIdx(null)}
+                                  className="p-1 text-[var(--muted)] hover:text-[var(--fg)]"
+                                  title="Cancelar"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          )
                         ) : (
                           <span className="badge-warning px-2.5 py-1 rounded-lg text-xs font-semibold">
                             Defina o ministro

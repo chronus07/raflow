@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { SignJWT } from "jose";
 import { getDb, mapUserRow } from "@/lib/db";
 import { setSessionCookie } from "@/lib/auth";
+
+function getSecretKey(): Uint8Array {
+  const secret = process.env.AUTH_SECRET || "raflow-dev-fallback-secret-change-me";
+  return new TextEncoder().encode(secret);
+}
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -76,12 +82,29 @@ export async function GET(request: Request) {
       const id = "u_" + crypto.randomUUID().slice(0, 8);
       const now = new Date().toISOString();
       await db.execute({
-        sql: `INSERT INTO users (id, name, email, phone, password_hash, auth_provider, google_sub, roles_json, access_level, status, created_at)
-              VALUES (?, ?, ?, '', NULL, 'google', ?, '[]', 'Músico', 'PENDING', ?)`,
+        sql: `INSERT INTO users (id, name, email, phone, birth_date, password_hash, auth_provider, google_sub, roles_json, access_level, status, created_at)
+              VALUES (?, ?, ?, '', '', NULL, 'google', ?, '[]', 'Músico', 'PENDING', ?)`,
         args: [id, profile.name || email, email, profile.id, now],
       });
 
-      return NextResponse.redirect(`${origin}/login?pending=1`);
+      const pendingToken = await new SignJWT({ sub: id, email, name: profile.name || "" })
+        .setProtectedHeader({ alg: "HS256" })
+        .setExpirationTime("30m")
+        .sign(getSecretKey());
+
+      cookieStore.set("raflow_google_pending", pendingToken, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 30,
+      });
+
+      const params = new URLSearchParams({
+        complete_google: "1",
+        name: profile.name || "",
+        email,
+      });
+      return NextResponse.redirect(`${origin}/login?${params.toString()}`);
     }
 
     await db.execute({
@@ -97,6 +120,26 @@ export async function GET(request: Request) {
     const mapped = mapUserRow(userRow);
 
     if (mapped.status === "PENDING") {
+      if (!mapped.phone || !mapped.birthDate || mapped.roles.length === 0) {
+        const pendingToken = await new SignJWT({ sub: mapped.id, email: mapped.email, name: mapped.name })
+          .setProtectedHeader({ alg: "HS256" })
+          .setExpirationTime("30m")
+          .sign(getSecretKey());
+
+        cookieStore.set("raflow_google_pending", pendingToken, {
+          httpOnly: true,
+          sameSite: "lax",
+          path: "/",
+          maxAge: 60 * 30,
+        });
+
+        const params = new URLSearchParams({
+          complete_google: "1",
+          name: mapped.name,
+          email: mapped.email,
+        });
+        return NextResponse.redirect(`${origin}/login?${params.toString()}`);
+      }
       return NextResponse.redirect(`${origin}/login?pending=1`);
     }
 

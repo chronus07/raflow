@@ -46,7 +46,7 @@ export async function getSessionUser(): Promise<PublicUser | null> {
 
     const db = await getDb();
     const res = await db.execute({
-      sql: "SELECT id, name, email, phone, auth_provider, roles_json, access_level, status, created_at FROM users WHERE id = ?",
+      sql: "SELECT id, name, email, phone, birth_date, auth_provider, roles_json, access_level, status, created_at FROM users WHERE id = ?",
       args: [payload.sub],
     });
 

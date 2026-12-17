@@ -31,6 +31,7 @@ export interface PublicUser {
   name: string;
   email: string;
   phone: string;
+  birthDate: string;
   authProvider: AuthProvider;
   roles: string[];
   accessLevel: AccessLevel;

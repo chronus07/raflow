@@ -121,7 +121,9 @@ export default function AccessTab({
                       </span>
                     </div>
                     <div className="text-xs text-[var(--muted)] mt-0.5">
-                      {p.email} • Funções:{" "}
+                      {p.email}
+                      {p.phone ? ` • ${p.phone}` : ""}
+                      {p.birthDate ? ` • Nasc: ${p.birthDate}` : ""} • Funções:{" "}
                       {p.roles.length ? p.roles.join(", ") : "Não informado"}
                     </div>
                   </div>

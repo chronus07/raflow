@@ -53,6 +53,7 @@ async function initSchemaAndSeed(client: Client) {
       name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE,
       phone TEXT NOT NULL DEFAULT '',
+      birth_date TEXT NOT NULL DEFAULT '',
       password_hash TEXT,
       auth_provider TEXT NOT NULL DEFAULT 'email',
       google_sub TEXT,
@@ -104,9 +105,43 @@ async function initSchemaAndSeed(client: Client) {
     );
   `);
 
+  // Safe migration for existing databases (e.g. Turso)
+  try {
+    await client.execute("ALTER TABLE users ADD COLUMN birth_date TEXT NOT NULL DEFAULT ''");
+  } catch {
+    // Column already exists
+  }
+
+  // Ensure owner super-user account (evertonrcsilva@gmail.com) is always Líder & ACTIVE
+  const ownerEmail = "evertonrcsilva@gmail.com";
+  const ownerRes = await client.execute({
+    sql: "SELECT id FROM users WHERE LOWER(email) = ?",
+    args: [ownerEmail],
+  });
+  if (ownerRes.rows.length > 0) {
+    await client.execute({
+      sql: "UPDATE users SET access_level = 'Líder', status = 'ACTIVE' WHERE LOWER(email) = ?",
+      args: [ownerEmail],
+    });
+  } else {
+    const ownerPassHash = bcrypt.hashSync("123456", 10);
+    await client.execute({
+      sql: `INSERT INTO users (id, name, email, phone, birth_date, password_hash, auth_provider, roles_json, access_level, status, created_at)
+            VALUES (?, ?, ?, '', '', ?, 'google', ?, 'Líder', 'ACTIVE', ?)`,
+      args: [
+        "u_owner",
+        "Everton Silva",
+        ownerEmail,
+        ownerPassHash,
+        JSON.stringify(["Ministro", "Violão"]),
+        new Date().toISOString(),
+      ],
+    });
+  }
+
   const countRes = await client.execute("SELECT COUNT(*) as cnt FROM users");
   const cnt = Number(countRes.rows[0]?.cnt ?? 0);
-  if (cnt > 0) return;
+  if (cnt > 1) return;
 
   const now = new Date().toISOString();
   const demoPassHash = bcrypt.hashSync("123456", 10);
@@ -236,6 +271,7 @@ export function mapUserRow(row: Record<string, unknown>): PublicUser {
     name: String(row.name),
     email: String(row.email),
     phone: String(row.phone || ""),
+    birthDate: String(row.birth_date || ""),
     authProvider: String(row.auth_provider) as AuthProvider,
     roles: JSON.parse(String(row.roles_json || "[]")),
     accessLevel: String(row.access_level) as AccessLevel,
@@ -247,7 +283,7 @@ export function mapUserRow(row: Record<string, unknown>): PublicUser {
 export async function listUsers(): Promise<PublicUser[]> {
   const db = await getDb();
   const res = await db.execute(
-    "SELECT id, name, email, phone, auth_provider, roles_json, access_level, status, created_at FROM users ORDER BY created_at DESC"
+    "SELECT id, name, email, phone, birth_date, auth_provider, roles_json, access_level, status, created_at FROM users ORDER BY created_at DESC"
   );
   return res.rows.map((r) => mapUserRow(r as unknown as Record<string, unknown>));
 }

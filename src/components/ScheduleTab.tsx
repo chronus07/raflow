@@ -41,6 +41,7 @@ export default function ScheduleTab({
   onToast,
 }: ScheduleTabProps) {
   const [songToAdd, setSongToAdd] = useState<string>(songs[0]?.id || "");
+  const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [showNewWeekModal, setShowNewWeekModal] = useState(false);
   const [newLabel, setNewLabel] = useState("Semana 5");
@@ -137,6 +138,51 @@ export default function ScheduleTab({
     if (!wk) return;
     const next = wk.setlist.filter((_, i) => i !== idx);
     await saveWeekPatch(wk.id, { setlist: next });
+  }
+
+  async function handleSaveInlineKey(
+    song: SongItem,
+    minister: string,
+    rawKey: string
+  ) {
+    const cleanKey = rawKey.trim();
+    if (!cleanKey) {
+      onToast("Digite o tom antes de salvar (ex: G, E, Bb).");
+      return;
+    }
+    const formattedKey =
+      cleanKey.charAt(0).toUpperCase() + cleanKey.slice(1);
+    setSaving(true);
+    try {
+      const nextKeys = [...song.keys];
+      const existingIdx = nextKeys.findIndex((k) => k.minister === minister);
+      if (existingIdx >= 0) {
+        nextKeys[existingIdx] = { minister, key: formattedKey };
+      } else {
+        nextKeys.push({ minister, key: formattedKey });
+      }
+      const res = await fetch(`/api/songs/${song.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keys: nextKeys }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "Erro ao salvar tom no mural.");
+        return;
+      }
+      setKeyDrafts((prev) => {
+        const copy = { ...prev };
+        delete copy[`${song.id}:${minister}`];
+        return copy;
+      });
+      await onUpdated();
+      onToast(`Tom ${formattedKey} salvo no mural para ${minister}!`);
+    } catch {
+      onToast("Erro de conexão ao salvar tom.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleCreateWeek(e: React.FormEvent) {
@@ -460,9 +506,47 @@ export default function ScheduleTab({
                             Tom: {mk.key}
                           </span>
                         ) : songMinister ? (
-                          <span className="badge-warning px-2.5 py-1 rounded-lg text-xs font-semibold">
-                            Sem tom p/ {songMinister.split(" ")[0]}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              disabled={saving}
+                              value={
+                                keyDrafts[`${sg.id}:${songMinister}`] || ""
+                              }
+                              onChange={(e) =>
+                                setKeyDrafts((prev) => ({
+                                  ...prev,
+                                  [`${sg.id}:${songMinister}`]: e.target.value,
+                                }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleSaveInlineKey(
+                                    sg,
+                                    songMinister,
+                                    keyDrafts[`${sg.id}:${songMinister}`] || ""
+                                  );
+                                }
+                              }}
+                              placeholder="Tom (ex: G)"
+                              className="w-24 px-2 py-1 rounded-lg bg-[var(--card)] border border-amber-500/50 text-xs"
+                            />
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() =>
+                                handleSaveInlineKey(
+                                  sg,
+                                  songMinister,
+                                  keyDrafts[`${sg.id}:${songMinister}`] || ""
+                                )
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold hover:opacity-95"
+                            >
+                              Salvar tom
+                            </button>
+                          </div>
                         ) : (
                           <span className="badge-warning px-2.5 py-1 rounded-lg text-xs font-semibold">
                             Defina o ministro

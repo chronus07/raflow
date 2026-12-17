@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import {
+  isValidMonthId,
   normalizeSetlist,
   type AccessLevel,
   type AuthProvider,
@@ -289,11 +290,69 @@ export async function listUsers(): Promise<PublicUser[]> {
   return res.rows.map((r) => mapUserRow(r as unknown as Record<string, unknown>));
 }
 
-export async function listWeeks(): Promise<WeekSchedule[]> {
+function formatBrShort(date: Date): string {
+  const dd = String(date.getUTCDate()).padStart(2, "0");
+  const mm = String(date.getUTCMonth() + 1).padStart(2, "0");
+  return `${dd}/${mm}`;
+}
+
+async function ensureMonthWeeks(monthId: string) {
+  if (!isValidMonthId(monthId)) return;
   const db = await getDb();
-  const res = await db.execute(
-    "SELECT * FROM weeks ORDER BY sort_order ASC, id ASC"
-  );
+  const existing = await db.execute({
+    sql: "SELECT COUNT(*) as cnt FROM weeks WHERE month_id = ?",
+    args: [monthId],
+  });
+  if (Number(existing.rows[0]?.cnt ?? 0) > 0) return;
+
+  const [yStr, mStr] = monthId.split("-");
+  const year = Number(yStr);
+  const monthIdx = Number(mStr) - 1;
+  const daysInMonth = new Date(Date.UTC(year, monthIdx + 1, 0)).getUTCDate();
+
+  const emptyRoster = JSON.stringify({
+    Ministro: "",
+    Backing: "",
+    Violão: "",
+    Guitarra: "",
+    Teclado: "",
+    Baixo: "",
+    Bateria: "",
+  });
+
+  let weekNum = 1;
+  for (let day = 1; day <= daysInMonth; day++) {
+    const sunDate = new Date(Date.UTC(year, monthIdx, day));
+    if (sunDate.getUTCDay() !== 0) continue; // 0 = Sunday
+
+    const thuDate = new Date(Date.UTC(year, monthIdx, day - 3));
+    const id = `w_${monthId}_${weekNum}`;
+    const label = `Semana ${weekNum}`;
+    const title = "Culto de Domingo";
+    const rehearsalDate = `Qui ${formatBrShort(thuDate)}`;
+    const serviceDate = `Dom ${formatBrShort(sunDate)}`;
+
+    await db.execute({
+      sql: `INSERT OR IGNORE INTO weeks (id, month_id, label, title, rehearsal_date, rehearsal_time, service_date, service_time, minister_name, roster_json, setlist_json, sort_order)
+            VALUES (?, ?, ?, ?, ?, '20:00', ?, '19:00', '', ?, '[]', ?)`,
+      args: [id, monthId, label, title, rehearsalDate, serviceDate, emptyRoster, weekNum],
+    });
+    weekNum++;
+  }
+}
+
+export async function listWeeks(monthId?: string): Promise<WeekSchedule[]> {
+  const db = await getDb();
+  if (monthId) {
+    await ensureMonthWeeks(monthId);
+  }
+  const res = monthId
+    ? await db.execute({
+        sql: "SELECT * FROM weeks WHERE month_id = ? ORDER BY sort_order ASC, id ASC",
+        args: [monthId],
+      })
+    : await db.execute("SELECT * FROM weeks ORDER BY sort_order ASC, id ASC");
+
   return res.rows.map((r) => ({
     id: String(r.id),
     monthId: String(r.month_id),

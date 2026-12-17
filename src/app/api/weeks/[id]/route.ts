@@ -93,7 +93,9 @@ export async function PUT(
       ],
     });
 
-    return NextResponse.json({ weeks: await listWeeks() });
+    return NextResponse.json({
+      weeks: await listWeeks(String(existing.month_id || "2027-01")),
+    });
   } catch {
     return NextResponse.json(
       { error: "Erro ao atualizar escala da semana." },
@@ -113,6 +115,11 @@ export async function DELETE(
 
   const { id: weekId } = await context.params;
   const db = await getDb();
+  const rowRes = await db.execute({
+    sql: "SELECT month_id FROM weeks WHERE id = ?",
+    args: [weekId],
+  });
+  const monthId = String(rowRes.rows[0]?.month_id || "2027-01");
   await db.execute({ sql: "DELETE FROM weeks WHERE id = ?", args: [weekId] });
-  return NextResponse.json({ weeks: await listWeeks() });
+  return NextResponse.json({ weeks: await listWeeks(monthId) });
 }

@@ -2,14 +2,19 @@
 
 import React, { useState } from "react";
 import {
+  formatMonthLabel,
   getWeekConflictLabel,
   type AvailabilityEntry,
   type PublicUser,
   type WeekSchedule,
 } from "@/lib/types";
+import MonthSwitcher from "./MonthSwitcher";
 
 interface UnavailabilityTabProps {
   user: PublicUser;
+  monthId: string;
+  loadingMonth: boolean;
+  onChangeMonth: (nextMonthId: string) => void;
   weeks: WeekSchedule[];
   members: PublicUser[];
   availability: AvailabilityEntry[];
@@ -19,6 +24,9 @@ interface UnavailabilityTabProps {
 
 export default function UnavailabilityTab({
   user,
+  monthId,
+  loadingMonth,
+  onChangeMonth,
   weeks,
   members,
   availability,
@@ -88,13 +96,15 @@ export default function UnavailabilityTab({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5">
         <div>
-          <div className="flex flex-wrap items-center gap-2 mb-1">
+          <div className="flex flex-wrap items-center gap-3 mb-1">
             <h2 className="text-xl font-bold">
-              Disponibilidade Semanal — Janeiro 2027
+              Disponibilidade Semanal — {formatMonthLabel(monthId)}
             </h2>
-            <span className="badge-warning px-2.5 py-0.5 rounded-full text-xs font-medium">
-              Prazo: 22/12
-            </span>
+            <MonthSwitcher
+              monthId={monthId}
+              loading={loadingMonth}
+              onChangeMonth={onChangeMonth}
+            />
           </div>
           <p className="text-sm text-[var(--muted)]">
             Para entrar na escala de domingo, você precisa estar disponível{" "}

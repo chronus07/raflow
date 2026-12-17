@@ -3,6 +3,8 @@ import crypto from "node:crypto";
 import { requireLeader } from "@/lib/auth";
 import { getDb, listWeeks } from "@/lib/db";
 
+import { isValidMonthId } from "@/lib/types";
+
 export async function POST(request: Request) {
   const auth = await requireLeader();
   if (auth.error) {
@@ -11,6 +13,8 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
+    const rawMonth = String(body.monthId || "2027-01").trim();
+    const monthId = isValidMonthId(rawMonth) ? rawMonth : "2027-01";
     const label = String(body.label || "").trim();
     const title = String(body.title || "").trim();
     const rehearsalDate = String(body.rehearsalDate || "").trim();
@@ -26,9 +30,10 @@ export async function POST(request: Request) {
     }
 
     const db = await getDb();
-    const maxRes = await db.execute(
-      "SELECT COALESCE(MAX(sort_order), 0) as maxOrder FROM weeks"
-    );
+    const maxRes = await db.execute({
+      sql: "SELECT COALESCE(MAX(sort_order), 0) as maxOrder FROM weeks WHERE month_id = ?",
+      args: [monthId],
+    });
     const maxOrder = Number(maxRes.rows[0]?.maxOrder ?? 0);
 
     const id = "w_" + crypto.randomUUID().slice(0, 8);
@@ -44,9 +49,10 @@ export async function POST(request: Request) {
 
     await db.execute({
       sql: `INSERT INTO weeks (id, month_id, label, title, rehearsal_date, rehearsal_time, service_date, service_time, minister_name, roster_json, setlist_json, sort_order)
-            VALUES (?, '2027-01', ?, ?, ?, ?, ?, ?, '', ?, '[]', ?)`,
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, '[]', ?)`,
       args: [
         id,
+        monthId,
         label,
         title,
         rehearsalDate,
@@ -58,7 +64,7 @@ export async function POST(request: Request) {
       ],
     });
 
-    return NextResponse.json({ weeks: await listWeeks() }, { status: 201 });
+    return NextResponse.json({ weeks: await listWeeks(monthId) }, { status: 201 });
   } catch {
     return NextResponse.json(
       { error: "Erro ao criar nova semana." },

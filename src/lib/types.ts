@@ -118,3 +118,41 @@ export function getWeekConflictLabel(thuOk: boolean, sunOk: boolean): string {
   if (!sunOk) return "Sem culto (Dom)";
   return "";
 }
+
+const MONTH_NAMES_PT = [
+  "Janeiro",
+  "Fevereiro",
+  "Março",
+  "Abril",
+  "Maio",
+  "Junho",
+  "Julho",
+  "Agosto",
+  "Setembro",
+  "Outubro",
+  "Novembro",
+  "Dezembro",
+];
+
+export function formatMonthLabel(monthId: string): string {
+  const [yStr, mStr] = monthId.split("-");
+  const y = Number(yStr);
+  const m = Number(mStr);
+  if (!y || !m || m < 1 || m > 12) return monthId;
+  return `${MONTH_NAMES_PT[m - 1]} ${y}`;
+}
+
+export function shiftMonth(monthId: string, delta: number): string {
+  const [yStr, mStr] = monthId.split("-");
+  const y = Number(yStr);
+  const m = Number(mStr);
+  if (!y || !m) return "2027-01";
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  const ny = d.getUTCFullYear();
+  const nm = String(d.getUTCMonth() + 1).padStart(2, "0");
+  return `${ny}-${nm}`;
+}
+
+export function isValidMonthId(monthId: string): boolean {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(monthId);
+}

@@ -1,18 +1,23 @@
 import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/auth";
 import { listAvailability, listSongs, listUsers, listWeeks } from "@/lib/db";
+import { isValidMonthId } from "@/lib/types";
 
-export async function GET() {
+export async function GET(request: Request) {
   const auth = await requireActiveUser();
   if (auth.error) {
     return NextResponse.json({ error: auth.error.message }, { status: auth.error.status });
   }
 
+  const url = new URL(request.url);
+  const rawMonth = url.searchParams.get("month") || "2027-01";
+  const monthId = isValidMonthId(rawMonth) ? rawMonth : "2027-01";
+
   const { user } = auth;
   const isLeader = user.accessLevel === "Líder";
   const [allUsers, weeks, songs, availability] = await Promise.all([
     listUsers(),
-    listWeeks(),
+    listWeeks(monthId),
     listSongs(),
     isLeader ? listAvailability() : listAvailability(user.id),
   ]);
@@ -23,6 +28,7 @@ export async function GET() {
 
   return NextResponse.json({
     user,
+    monthId,
     weeks,
     songs,
     members,

@@ -2,15 +2,20 @@
 
 import React, { useMemo, useState } from "react";
 import {
+  formatMonthLabel,
   ROLES_ORDER,
   type PublicUser,
   type SongItem,
   type WeekSchedule,
 } from "@/lib/types";
+import MonthSwitcher from "./MonthSwitcher";
 import { Copy, Share2, X } from "lucide-react";
 
 interface OverviewTabProps {
   user: PublicUser;
+  monthId: string;
+  loadingMonth: boolean;
+  onChangeMonth: (nextMonthId: string) => void;
   weeks: WeekSchedule[];
   songs: SongItem[];
   members: PublicUser[];
@@ -26,6 +31,9 @@ function levelBadgeClass(level: string) {
 
 export default function OverviewTab({
   user,
+  monthId,
+  loadingMonth,
+  onChangeMonth,
   weeks,
   songs,
   members,
@@ -98,7 +106,10 @@ export default function OverviewTab({
   }, [weeks, songs, members]);
 
   const whatsappText = useMemo(() => {
-    const lines = ["*ESCALA & REPERTÓRIO — JANEIRO 2027*", ""];
+    const lines = [
+      `*ESCALA & REPERTÓRIO — ${formatMonthLabel(monthId).toUpperCase()}*`,
+      "",
+    ];
     weeks.forEach((w) => {
       lines.push(
         `*${w.label} • ${w.title}* (Ensaio ${w.rehearsalDate} | Culto ${w.serviceDate})`
@@ -141,13 +152,15 @@ export default function OverviewTab({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5">
         <div>
-          <div className="flex flex-wrap items-center gap-2 mb-1">
+          <div className="flex flex-wrap items-center gap-3 mb-1">
             <h2 className="text-xl font-bold">
-              Visão Geral do Mês — Janeiro 2027
+              Visão Geral do Mês — {formatMonthLabel(monthId)}
             </h2>
-            <span className="badge-success px-2.5 py-0.5 rounded-full text-xs font-medium">
-              Sincronizado
-            </span>
+            <MonthSwitcher
+              monthId={monthId}
+              loading={loadingMonth}
+              onChangeMonth={onChangeMonth}
+            />
           </div>
           <p className="text-sm text-[var(--muted)]">
             Veja cada dia de culto separado com os{" "}

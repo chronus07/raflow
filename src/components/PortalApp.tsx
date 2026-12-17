@@ -26,6 +26,7 @@ type TabId = "overview" | "unavailability" | "schedule" | "mural" | "access";
 
 interface PortalAppProps {
   initialUser: PublicUser;
+  initialMonthId: string;
   initialWeeks: WeekSchedule[];
   initialSongs: SongItem[];
   initialMembers: PublicUser[];
@@ -36,6 +37,7 @@ interface PortalAppProps {
 
 export default function PortalApp({
   initialUser,
+  initialMonthId,
   initialWeeks,
   initialSongs,
   initialMembers,
@@ -45,6 +47,8 @@ export default function PortalApp({
 }: PortalAppProps) {
   const router = useRouter();
   const [user, setUser] = useState<PublicUser>(initialUser);
+  const [monthId, setMonthId] = useState<string>(initialMonthId);
+  const [loadingMonth, setLoadingMonth] = useState(false);
   const [weeks, setWeeks] = useState<WeekSchedule[]>(initialWeeks);
   const [songs, setSongs] = useState<SongItem[]>(initialSongs);
   const [members, setMembers] = useState<PublicUser[]>(initialMembers);
@@ -70,22 +74,46 @@ export default function PortalApp({
     }, 2800);
   }, []);
 
-  const refreshPortal = useCallback(async () => {
-    const res = await fetch("/api/portal", { cache: "no-store" });
-    if (res.status === 401 || res.status === 403) {
-      router.push("/login");
-      return;
-    }
-    if (!res.ok) return;
-    const data = await res.json();
-    setUser(data.user);
-    setWeeks(data.weeks);
-    setSongs(data.songs);
-    setMembers(data.members);
-    setPendingUsers(data.pendingUsers);
-    setBlockedUsers(data.blockedUsers);
-    setAvailability(data.availability);
-  }, [router]);
+  const refreshPortal = useCallback(
+    async (targetMonth?: string) => {
+      const m = targetMonth || monthId;
+      const res = await fetch(`/api/portal?month=${encodeURIComponent(m)}`, {
+        cache: "no-store",
+      });
+      if (res.status === 401 || res.status === 403) {
+        router.push("/login");
+        return;
+      }
+      if (!res.ok) return;
+      const data = await res.json();
+      setUser(data.user);
+      setMonthId(data.monthId || m);
+      setWeeks(data.weeks);
+      setSongs(data.songs);
+      setMembers(data.members);
+      setPendingUsers(data.pendingUsers);
+      setBlockedUsers(data.blockedUsers);
+      setAvailability(data.availability);
+      setSelectedWeekId((prev) =>
+        data.weeks.some((w: WeekSchedule) => w.id === prev)
+          ? prev
+          : data.weeks[0]?.id || ""
+      );
+    },
+    [monthId, router]
+  );
+
+  const handleChangeMonth = useCallback(
+    async (nextMonthId: string) => {
+      setLoadingMonth(true);
+      try {
+        await refreshPortal(nextMonthId);
+      } finally {
+        setLoadingMonth(false);
+      }
+    },
+    [refreshPortal]
+  );
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -202,6 +230,9 @@ export default function PortalApp({
         {activeTab === "overview" && (
           <OverviewTab
             user={user}
+            monthId={monthId}
+            loadingMonth={loadingMonth}
+            onChangeMonth={handleChangeMonth}
             weeks={weeks}
             songs={songs}
             members={members}
@@ -217,23 +248,29 @@ export default function PortalApp({
         {activeTab === "unavailability" && (
           <UnavailabilityTab
             user={user}
+            monthId={monthId}
+            loadingMonth={loadingMonth}
+            onChangeMonth={handleChangeMonth}
             weeks={weeks}
             members={members}
             availability={availability}
-            onUpdated={refreshPortal}
+            onUpdated={() => refreshPortal()}
             onToast={showToast}
           />
         )}
 
         {activeTab === "schedule" && isLeader && (
           <ScheduleTab
+            monthId={monthId}
+            loadingMonth={loadingMonth}
+            onChangeMonth={handleChangeMonth}
             weeks={weeks}
             songs={songs}
             members={members}
             availability={availability}
             selectedWeekId={selectedWeekId}
             onSelectWeek={setSelectedWeekId}
-            onUpdated={refreshPortal}
+            onUpdated={() => refreshPortal()}
             onGoToOverview={() => setActiveTab("overview")}
             onToast={showToast}
           />

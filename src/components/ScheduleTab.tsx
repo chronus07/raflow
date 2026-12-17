@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import {
+  formatMonthLabel,
   ROLES_ORDER,
   type AvailabilityEntry,
   type PublicUser,
@@ -9,9 +10,13 @@ import {
   type SongItem,
   type WeekSchedule,
 } from "@/lib/types";
+import MonthSwitcher from "./MonthSwitcher";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 
 interface ScheduleTabProps {
+  monthId: string;
+  loadingMonth: boolean;
+  onChangeMonth: (nextMonthId: string) => void;
   weeks: WeekSchedule[];
   songs: SongItem[];
   members: PublicUser[];
@@ -30,6 +35,9 @@ function levelBadgeClass(level: string) {
 }
 
 export default function ScheduleTab({
+  monthId,
+  loadingMonth,
+  onChangeMonth,
   weeks,
   songs,
   members,
@@ -195,6 +203,7 @@ export default function ScheduleTab({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          monthId,
           label: newLabel,
           title: newTitle,
           rehearsalDate: newRehearsal,
@@ -233,10 +242,15 @@ export default function ScheduleTab({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex flex-wrap items-center gap-3 mb-1">
             <h2 className="text-xl font-bold">
-              Montagem de Escala & Setlist — Janeiro 2027
+              Montagem de Escala & Setlist — {formatMonthLabel(monthId)}
             </h2>
+            <MonthSwitcher
+              monthId={monthId}
+              loading={loadingMonth}
+              onChangeMonth={onChangeMonth}
+            />
             <span className="badge-info px-2.5 py-0.5 rounded-full text-xs font-semibold">
               Somente Líder
             </span>

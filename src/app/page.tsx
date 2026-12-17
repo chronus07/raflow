@@ -11,10 +11,11 @@ export default async function HomePage() {
     redirect("/login");
   }
 
+  const initialMonthId = "2027-01";
   const isLeader = user.accessLevel === "Líder";
   const [allUsers, weeks, songs, availability] = await Promise.all([
     listUsers(),
-    listWeeks(),
+    listWeeks(initialMonthId),
     listSongs(),
     isLeader ? listAvailability() : listAvailability(user.id),
   ]);
@@ -30,6 +31,7 @@ export default async function HomePage() {
   return (
     <PortalApp
       initialUser={user}
+      initialMonthId={initialMonthId}
       initialWeeks={weeks}
       initialSongs={songs}
       initialMembers={members}

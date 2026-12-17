@@ -156,7 +156,7 @@ export default function PortalApp({
     },
     {
       id: "access",
-      label: "Controle de Acesso",
+      label: "Gestão de Membros",
       icon: <ShieldCheck className="w-3.5 h-3.5" />,
       leaderOnly: true,
       badge: pendingUsers.length,

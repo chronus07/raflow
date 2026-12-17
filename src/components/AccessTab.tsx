@@ -6,7 +6,33 @@ import {
   type AccessLevel,
   type PublicUser,
 } from "@/lib/types";
-import { Check, Trash2, X } from "lucide-react";
+import { Check, Eye, Trash2, X } from "lucide-react";
+
+function formatDateBr(value?: string): string {
+  if (!value) return "Não informado";
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+  const parsed = new Date(value);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toLocaleDateString("pt-BR");
+  }
+  return value;
+}
+
+function formatDateTimeBr(value?: string): string {
+  if (!value) return "Não informado";
+  const parsed = new Date(value);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toLocaleString("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+  return value;
+}
 
 interface AccessTabProps {
   currentUser: PublicUser;
@@ -35,6 +61,7 @@ export default function AccessTab({
   const [draftRoles, setDraftRoles] = useState<string[]>([]);
   const [deletingUser, setDeletingUser] = useState<PublicUser | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [viewingMember, setViewingMember] = useState<PublicUser | null>(null);
 
   async function patchUser(
     id: string,
@@ -102,7 +129,7 @@ export default function AccessTab({
     <div className="space-y-5">
       <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold">Controle de Acesso & Cadastros</h2>
+          <h2 className="text-xl font-bold">Gestão de Membros</h2>
           <p className="text-sm text-[var(--muted)]">
             Aprove novos integrantes que se cadastraram por E-mail/Senha ou
             Google, ajuste funções e defina permissões.
@@ -224,6 +251,10 @@ export default function AccessTab({
                 <td className="py-3 pr-4">
                   <div className="font-semibold text-sm">{m.name}</div>
                   <div className="text-xs text-[var(--muted)]">{m.email}</div>
+                  <div className="text-[11px] text-[var(--muted)] mt-0.5">
+                    {m.phone || "Sem telefone"} • Nasc:{" "}
+                    {formatDateBr(m.birthDate)}
+                  </div>
                 </td>
                 <td className="py-3 pr-4">
                   <span className="badge-info px-2 py-0.5 rounded-md text-xs">
@@ -272,38 +303,49 @@ export default function AccessTab({
                   </span>
                 </td>
                 <td className="py-3 text-right">
-                  {m.id !== currentUser.id && (
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const nextStatus =
-                            m.status === "ACTIVE" ? "BLOCKED" : "ACTIVE";
-                          const ok = await patchUser(m.id, { status: nextStatus });
-                          if (ok)
-                            onToast(
-                              `${m.name} ${
-                                nextStatus === "ACTIVE"
-                                  ? "reativado(a)"
-                                  : "bloqueado(a)"
-                              }!`
-                            );
-                        }}
-                        className="text-xs font-medium px-2.5 py-1 rounded-lg border border-[var(--border)] hover:opacity-80"
-                      >
-                        {m.status === "ACTIVE" ? "Bloquear" : "Reativar"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeletingUser(m)}
-                        title="Excluir cadastro"
-                        className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg border border-rose-500/30 text-rose-500 hover:bg-rose-500/10"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Excluir
-                      </button>
-                    </div>
-                  )}
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setViewingMember(m)}
+                      title="Ver dados cadastrais completos"
+                      className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--card)]"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      Dados
+                    </button>
+                    {m.id !== currentUser.id && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const nextStatus =
+                              m.status === "ACTIVE" ? "BLOCKED" : "ACTIVE";
+                            const ok = await patchUser(m.id, { status: nextStatus });
+                            if (ok)
+                              onToast(
+                                `${m.name} ${
+                                  nextStatus === "ACTIVE"
+                                    ? "reativado(a)"
+                                    : "bloqueado(a)"
+                                }!`
+                              );
+                          }}
+                          className="text-xs font-medium px-2.5 py-1 rounded-lg border border-[var(--border)] hover:opacity-80"
+                        >
+                          {m.status === "ACTIVE" ? "Bloquear" : "Reativar"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingUser(m)}
+                          title="Excluir cadastro"
+                          className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg border border-rose-500/30 text-rose-500 hover:bg-rose-500/10"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Excluir
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -409,6 +451,119 @@ export default function AccessTab({
             >
               Salvar Funções
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Dados Cadastrais do Membro */}
+      {viewingMember && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 w-full max-w-lg space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold">Dados Cadastrais</h3>
+                <p className="text-xs text-[var(--muted)]">
+                  Informações registradas pelo integrante no cadastro
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingMember(null)}
+                className="p-1 text-[var(--muted)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                <div className="text-[var(--muted)] mb-0.5">Nome completo</div>
+                <div className="font-semibold text-sm">{viewingMember.name}</div>
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                <div className="text-[var(--muted)] mb-0.5">E-mail</div>
+                <div className="font-semibold break-all">
+                  {viewingMember.email}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                <div className="text-[var(--muted)] mb-0.5">
+                  Telefone / WhatsApp
+                </div>
+                <div className="font-semibold">
+                  {viewingMember.phone || "Não informado"}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                <div className="text-[var(--muted)] mb-0.5">
+                  Data de nascimento
+                </div>
+                <div className="font-semibold">
+                  {formatDateBr(viewingMember.birthDate)}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                <div className="text-[var(--muted)] mb-0.5">Tipo de login</div>
+                <div className="font-semibold">
+                  {viewingMember.authProvider === "google"
+                    ? "Google"
+                    : "E-mail/Senha"}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                <div className="text-[var(--muted)] mb-0.5">Permissão</div>
+                <div className="font-semibold">{viewingMember.accessLevel}</div>
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                <div className="text-[var(--muted)] mb-0.5">Status</div>
+                <div className="font-semibold">
+                  {viewingMember.status === "ACTIVE"
+                    ? "Ativo"
+                    : viewingMember.status === "PENDING"
+                      ? "Pendente"
+                      : "Bloqueado"}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                <div className="text-[var(--muted)] mb-0.5">
+                  Data do cadastro
+                </div>
+                <div className="font-semibold">
+                  {formatDateTimeBr(viewingMember.createdAt)}
+                </div>
+              </div>
+              <div className="sm:col-span-2 p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                <div className="text-[var(--muted)] mb-1.5">
+                  Funções no Ministério
+                </div>
+                {viewingMember.roles.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {viewingMember.roles.map((r) => (
+                      <span
+                        key={r}
+                        className="px-2 py-0.5 rounded-md bg-[var(--card)] border border-[var(--border)] text-xs font-medium"
+                      >
+                        {r}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[var(--muted)]">
+                    Nenhuma função informada
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setViewingMember(null)}
+                className="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
+              >
+                Fechar
+              </button>
+            </div>
           </div>
         </div>
       )}

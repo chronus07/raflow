@@ -122,6 +122,10 @@ export default function MuralTab({
   }));
 
   const stageWidth = Math.max(1140, frames.length * 376 + 24);
+  const stageHeight = Math.max(
+    760,
+    ...songs.map((s) => s.y + 260)
+  );
 
   function getCategoryByX(x: number): string {
     if (frames.length === 0) return "Adoração";
@@ -732,15 +736,19 @@ export default function MuralTab({
         </div>
 
         <div
-          className="relative h-[760px] origin-top-left transition-transform duration-150"
-          style={{ width: `${stageWidth}px`, transform: `scale(${zoom})` }}
+          className="relative origin-top-left transition-transform duration-150"
+          style={{
+            width: `${stageWidth}px`,
+            height: `${stageHeight}px`,
+            transform: `scale(${zoom})`,
+          }}
         >
           {/* FigJam Dynamic Category Frames */}
           {frames.map((frame) => (
             <div
               key={frame.id}
-              style={{ left: `${frame.left}px` }}
-              className="absolute top-2 w-[355px] h-[730px] rounded-2xl border-2 border-dashed border-[var(--border)] bg-[var(--card)]/30 p-3 pointer-events-none"
+              style={{ left: `${frame.left}px`, height: `${stageHeight - 30}px` }}
+              className="absolute top-2 w-[355px] rounded-2xl border-2 border-dashed border-[var(--border)] bg-[var(--card)]/30 p-3 pointer-events-none"
             >
               <div
                 className={`inline-flex items-center px-2.5 py-1 rounded-md ${frame.badgeClass} text-xs font-semibold`}

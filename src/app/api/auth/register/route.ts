@@ -65,7 +65,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         user: mapUserRow(createdRes.rows[0] as unknown as Record<string, unknown>),
-        message: "Cadastro enviado! Aguarde a aprovação do líder para acessar o portal.",
+        message: "Cadastro enviado! Agora aguarde a aprovação do líder e depois tente novamente logar.",
       },
       { status: 201 }
     );

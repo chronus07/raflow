@@ -82,7 +82,7 @@ function LoginFormContent() {
 
   const [infoMsg, setInfoMsg] = useState<string>(() => {
     if (searchParams.get("pending") === "1") {
-      return "Seu cadastro foi registrado e está aguardando aprovação do líder.";
+      return "Cadastro realizado! Agora aguarde a aprovação do líder e depois tente novamente logar.";
     }
     if (searchParams.get("google_unconfigured") === "1") {
       return "Para ativar o login Google, configure GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET nas variáveis de ambiente.";
@@ -163,7 +163,7 @@ function LoginFormContent() {
       }
       setInfoMsg(
         data.message ||
-          "Cadastro enviado! Aguarde a aprovação do líder para liberar seu acesso."
+          "Cadastro enviado! Agora aguarde a aprovação do líder e depois tente novamente logar."
       );
       setRegName("");
       setRegPhone("");
@@ -207,7 +207,7 @@ function LoginFormContent() {
       }
       setInfoMsg(
         data.message ||
-          "Cadastro concluído! Aguarde a aprovação do líder para acessar o portal."
+          "Cadastro concluído! Agora aguarde a aprovação do líder e depois tente novamente logar."
       );
       router.replace("/login?pending=1");
     } catch {

@@ -192,59 +192,64 @@ export default function UnavailabilityTab({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  disabled={isSaving}
-                  onClick={() =>
-                    saveWeek(w.id, !st.thuOk, st.sunOk, draftReason)
-                  }
-                  className={`p-3 rounded-xl border text-left transition flex flex-col justify-between gap-2 ${
-                    st.thuOk
-                      ? "border-emerald-500/35 bg-emerald-500/10"
-                      : "border-rose-500/45 bg-rose-500/10"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold">Ensaio • Quinta</span>
-                    <span
-                      className={`${
-                        st.thuOk ? "badge-success" : "badge-danger"
-                      } px-2 py-0.5 rounded-md text-xs font-semibold`}
-                    >
-                      {st.thuOk ? "Posso ir" : "Não posso"}
-                    </span>
-                  </div>
-                  <div className="text-xs text-[var(--muted)]">
-                    {w.rehearsalDate} às {w.rehearsalTime}
-                  </div>
-                </button>
+                {[
+                  {
+                    key: "thu",
+                    title: "Ensaio • Quinta",
+                    subtitle: `${w.rehearsalDate} às ${w.rehearsalTime}`,
+                    ok: st.thuOk,
+                    onToggle: () =>
+                      saveWeek(w.id, !st.thuOk, st.sunOk, draftReason),
+                  },
+                  {
+                    key: "sun",
+                    title: "Culto • Domingo",
+                    subtitle: `${w.serviceDate} às ${w.serviceTime}`,
+                    ok: st.sunOk,
+                    onToggle: () =>
+                      saveWeek(w.id, st.thuOk, !st.sunOk, draftReason),
+                  },
+                ].map((day) => (
+                  <div
+                    key={day.key}
+                    className={`p-3.5 rounded-xl border flex flex-col justify-between gap-3 ${
+                      day.ok
+                        ? "border-emerald-500/35 bg-emerald-500/10"
+                        : "border-rose-500/45 bg-rose-500/10"
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold">{day.title}</span>
+                        <span
+                          className={`${
+                            day.ok ? "badge-success" : "badge-danger"
+                          } px-2 py-0.5 rounded-md text-xs font-semibold`}
+                        >
+                          {day.ok ? "Posso ir" : "Não posso ir"}
+                        </span>
+                      </div>
+                      <div className="text-xs text-[var(--muted)] mt-1">
+                        {day.subtitle}
+                      </div>
+                    </div>
 
-                <button
-                  type="button"
-                  disabled={isSaving}
-                  onClick={() =>
-                    saveWeek(w.id, st.thuOk, !st.sunOk, draftReason)
-                  }
-                  className={`p-3 rounded-xl border text-left transition flex flex-col justify-between gap-2 ${
-                    st.sunOk
-                      ? "border-emerald-500/35 bg-emerald-500/10"
-                      : "border-rose-500/45 bg-rose-500/10"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold">Culto • Domingo</span>
-                    <span
-                      className={`${
-                        st.sunOk ? "badge-success" : "badge-danger"
-                      } px-2 py-0.5 rounded-md text-xs font-semibold`}
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={day.onToggle}
+                      className={`w-full py-2 px-3 rounded-lg text-xs font-semibold border transition ${
+                        day.ok
+                          ? "bg-[var(--card)] border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/15"
+                          : "bg-[var(--card)] border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15"
+                      }`}
                     >
-                      {st.sunOk ? "Posso ir" : "Não posso"}
-                    </span>
+                      {day.ok
+                        ? 'Alterar para "Não posso ir"'
+                        : 'Alterar para "Posso ir"'}
+                    </button>
                   </div>
-                  <div className="text-xs text-[var(--muted)]">
-                    {w.serviceDate} às {w.serviceTime}
-                  </div>
-                </button>
+                ))}
               </div>
 
               {!st.availableForScale ? (

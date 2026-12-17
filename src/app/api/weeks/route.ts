@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { requireLeader } from "@/lib/auth";
-import { getDb, listWeeks } from "@/lib/db";
+import { getDb, listWeeks, resequenceMonthWeeks } from "@/lib/db";
 
 import { isValidMonthId } from "@/lib/types";
 
@@ -64,6 +64,7 @@ export async function POST(request: Request) {
       ],
     });
 
+    await resequenceMonthWeeks(monthId);
     return NextResponse.json({ weeks: await listWeeks(monthId) }, { status: 201 });
   } catch {
     return NextResponse.json(

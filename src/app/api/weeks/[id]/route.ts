@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireLeader } from "@/lib/auth";
-import { getDb, listAvailability, listUsers, listWeeks } from "@/lib/db";
+import { getDb, listAvailability, listUsers, listWeeks, resequenceMonthWeeks } from "@/lib/db";
 import { getWeekConflictLabel, normalizeSetlist } from "@/lib/types";
 
 export async function PUT(
@@ -125,8 +125,11 @@ export async function PUT(
       ],
     });
 
+    const monthId = String(existing.month_id || "2027-01");
+    await resequenceMonthWeeks(monthId);
+
     return NextResponse.json({
-      weeks: await listWeeks(String(existing.month_id || "2027-01")),
+      weeks: await listWeeks(monthId),
     });
   } catch {
     return NextResponse.json(
@@ -153,5 +156,6 @@ export async function DELETE(
   });
   const monthId = String(rowRes.rows[0]?.month_id || "2027-01");
   await db.execute({ sql: "DELETE FROM weeks WHERE id = ?", args: [weekId] });
+  await resequenceMonthWeeks(monthId);
   return NextResponse.json({ weeks: await listWeeks(monthId) });
 }

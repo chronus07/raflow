@@ -389,10 +389,55 @@ async function ensureMonthWeeks(monthId: string) {
   });
 }
 
+function parseServiceSortKey(serviceDate: string, serviceTime: string): number {
+  const match = serviceDate.match(/(\d{1,2})\/(\d{1,2})/);
+  const day = match ? Number(match[1]) : 99;
+  const month = match ? Number(match[2]) : 99;
+  const timeMatch = serviceTime.match(/(\d{1,2}):(\d{2})/);
+  const hh = timeMatch ? Number(timeMatch[1]) : 19;
+  const mm = timeMatch ? Number(timeMatch[2]) : 0;
+  return month * 1000000 + day * 10000 + hh * 100 + mm;
+}
+
+export async function resequenceMonthWeeks(monthId: string) {
+  const db = await getDb();
+  const res = await db.execute({
+    sql: "SELECT id, label, service_date, service_time, sort_order FROM weeks WHERE month_id = ?",
+    args: [monthId],
+  });
+
+  const sorted = [...res.rows].sort(
+    (a, b) =>
+      parseServiceSortKey(String(a.service_date || ""), String(a.service_time || "")) -
+      parseServiceSortKey(String(b.service_date || ""), String(b.service_time || ""))
+  );
+
+  for (let i = 0; i < sorted.length; i++) {
+    const row = sorted[i];
+    const desiredOrder = i + 1;
+    const currentLabel = String(row.label || "").trim();
+    const desiredLabel =
+      !currentLabel || /^Semana\s+\d+$/i.test(currentLabel)
+        ? `Semana ${desiredOrder}`
+        : currentLabel;
+
+    if (
+      Number(row.sort_order) !== desiredOrder ||
+      currentLabel !== desiredLabel
+    ) {
+      await db.execute({
+        sql: "UPDATE weeks SET sort_order = ?, label = ? WHERE id = ?",
+        args: [desiredOrder, desiredLabel, String(row.id)],
+      });
+    }
+  }
+}
+
 export async function listWeeks(monthId?: string): Promise<WeekSchedule[]> {
   const db = await getDb();
   if (monthId) {
     await ensureMonthWeeks(monthId);
+    await resequenceMonthWeeks(monthId);
   }
   const res = monthId
     ? await db.execute({

@@ -1,21 +1,14 @@
 import { NextResponse } from "next/server";
-import { requireActiveUser, requireLeader } from "@/lib/auth";
+import { requireLeader } from "@/lib/auth";
 import { getDb, listSongs } from "@/lib/db";
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireActiveUser();
+  const auth = await requireLeader();
   if (auth.error) {
     return NextResponse.json({ error: auth.error.message }, { status: auth.error.status });
-  }
-
-  if (auth.user.accessLevel !== "Líder" && auth.user.accessLevel !== "Ministro") {
-    return NextResponse.json(
-      { error: "Apenas Líderes e Ministros podem editar o mural de repertório." },
-      { status: 403 }
-    );
   }
 
   try {

@@ -106,9 +106,8 @@ export default function MuralTab({
   const [catBadge, setCatBadge] = useState("badge-info");
   const [savingCat, setSavingCat] = useState(false);
 
-  const canEdit =
-    user.accessLevel === "Líder" || user.accessLevel === "Ministro";
   const isLeader = user.accessLevel === "Líder";
+  const canEdit = isLeader;
 
   const ministers = members.filter(
     (m) =>

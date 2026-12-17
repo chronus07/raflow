@@ -113,6 +113,10 @@ async function initSchemaAndSeed(client: Client) {
       badge_class TEXT NOT NULL DEFAULT 'badge-info',
       sort_order INTEGER NOT NULL DEFAULT 0
     );
+
+    CREATE TABLE IF NOT EXISTS initialized_months (
+      month_id TEXT PRIMARY KEY
+    );
   `);
 
   // Seed default categories if table is empty (works on existing Turso DBs too)
@@ -325,11 +329,24 @@ function formatBrShort(date: Date): string {
 async function ensureMonthWeeks(monthId: string) {
   if (!isValidMonthId(monthId)) return;
   const db = await getDb();
+
+  const initRes = await db.execute({
+    sql: "SELECT month_id FROM initialized_months WHERE month_id = ?",
+    args: [monthId],
+  });
+  if (initRes.rows.length > 0) return;
+
   const existing = await db.execute({
     sql: "SELECT COUNT(*) as cnt FROM weeks WHERE month_id = ?",
     args: [monthId],
   });
-  if (Number(existing.rows[0]?.cnt ?? 0) > 0) return;
+  if (Number(existing.rows[0]?.cnt ?? 0) > 0) {
+    await db.execute({
+      sql: "INSERT OR IGNORE INTO initialized_months (month_id) VALUES (?)",
+      args: [monthId],
+    });
+    return;
+  }
 
   const [yStr, mStr] = monthId.split("-");
   const year = Number(yStr);
@@ -365,6 +382,11 @@ async function ensureMonthWeeks(monthId: string) {
     });
     weekNum++;
   }
+
+  await db.execute({
+    sql: "INSERT OR IGNORE INTO initialized_months (month_id) VALUES (?)",
+    args: [monthId],
+  });
 }
 
 export async function listWeeks(monthId?: string): Promise<WeekSchedule[]> {

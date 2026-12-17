@@ -195,7 +195,7 @@ export default function UnavailabilityTab({
                 {[
                   {
                     key: "thu",
-                    title: "Ensaio • Quinta",
+                    title: `Ensaio • ${w.rehearsalDate.split(" ")[0] || "Qui"}`,
                     subtitle: `${w.rehearsalDate} às ${w.rehearsalTime}`,
                     ok: st.thuOk,
                     onToggle: () =>
@@ -203,7 +203,7 @@ export default function UnavailabilityTab({
                   },
                   {
                     key: "sun",
-                    title: "Culto • Domingo",
+                    title: `Culto • ${w.serviceDate.split(" ")[0] || "Dom"}`,
                     subtitle: `${w.serviceDate} às ${w.serviceTime}`,
                     ok: st.sunOk,
                     onToggle: () =>

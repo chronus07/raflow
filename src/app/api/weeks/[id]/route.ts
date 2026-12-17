@@ -77,15 +77,47 @@ export async function PUT(
       }
     }
 
+    const label =
+      typeof body.label === "string" && body.label.trim()
+        ? body.label.trim()
+        : String(existing.label);
+
+    const rehearsalDate =
+      typeof body.rehearsalDate === "string" && body.rehearsalDate.trim()
+        ? body.rehearsalDate.trim()
+        : String(existing.rehearsal_date);
+
+    const rehearsalTime =
+      typeof body.rehearsalTime === "string" && body.rehearsalTime.trim()
+        ? body.rehearsalTime.trim()
+        : String(existing.rehearsal_time);
+
+    const serviceDate =
+      typeof body.serviceDate === "string" && body.serviceDate.trim()
+        ? body.serviceDate.trim()
+        : String(existing.service_date);
+
+    const serviceTime =
+      typeof body.serviceTime === "string" && body.serviceTime.trim()
+        ? body.serviceTime.trim()
+        : String(existing.service_time);
+
     const ministerName =
       typeof body.ministerName === "string"
         ? body.ministerName
         : roster.Ministro || String(existing.minister_name || "");
 
     await db.execute({
-      sql: "UPDATE weeks SET title = ?, minister_name = ?, roster_json = ?, setlist_json = ? WHERE id = ?",
+      sql: `UPDATE weeks
+            SET label = ?, title = ?, rehearsal_date = ?, rehearsal_time = ?, service_date = ?, service_time = ?, minister_name = ?, roster_json = ?, setlist_json = ?
+            WHERE id = ?`,
       args: [
+        label,
         title,
+        rehearsalDate,
+        rehearsalTime,
+        serviceDate,
+        serviceTime,
         ministerName,
         JSON.stringify(roster),
         JSON.stringify(setlist),

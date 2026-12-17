@@ -11,7 +11,41 @@ import {
   type WeekSchedule,
 } from "@/lib/types";
 import MonthSwitcher from "./MonthSwitcher";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { CalendarDays, Pencil, Plus, Trash2, X } from "lucide-react";
+
+const WEEKDAYS_PT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
+function formatShortBrDate(date: Date): string {
+  const wd = WEEKDAYS_PT[date.getUTCDay()] || "Dom";
+  const dd = String(date.getUTCDate()).padStart(2, "0");
+  const mm = String(date.getUTCMonth() + 1).padStart(2, "0");
+  return `${wd} ${dd}/${mm}`;
+}
+
+function getMonthCalendarCells(monthId: string) {
+  const [yStr, mStr] = monthId.split("-");
+  const year = Number(yStr) || 2027;
+  const monthIdx = (Number(mStr) || 1) - 1;
+  const firstDow = new Date(Date.UTC(year, monthIdx, 1)).getUTCDay();
+  const daysInMonth = new Date(Date.UTC(year, monthIdx + 1, 0)).getUTCDate();
+
+  const cells: Array<{
+    day: number | null;
+    ddmm: string;
+    dateObj?: Date;
+  }> = [];
+
+  for (let i = 0; i < firstDow; i++) {
+    cells.push({ day: null, ddmm: "" });
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dt = new Date(Date.UTC(year, monthIdx, d));
+    const dd = String(d).padStart(2, "0");
+    const mm = String(monthIdx + 1).padStart(2, "0");
+    cells.push({ day: d, ddmm: `${dd}/${mm}`, dateObj: dt });
+  }
+  return cells;
+}
 
 interface ScheduleTabProps {
   monthId: string;
@@ -52,11 +86,15 @@ export default function ScheduleTab({
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
   const [editingKeyIdx, setEditingKeyIdx] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
-  const [showNewWeekModal, setShowNewWeekModal] = useState(false);
+  const [showCalendar, setShowCalendar] = useState(true);
+  const [showWeekModal, setShowWeekModal] = useState(false);
+  const [editingWeek, setEditingWeek] = useState<WeekSchedule | null>(null);
   const [newLabel, setNewLabel] = useState("Semana 5");
   const [newTitle, setNewTitle] = useState("Culto de Celebração");
   const [newRehearsal, setNewRehearsal] = useState("Qui 04/02");
+  const [newRehearsalTime, setNewRehearsalTime] = useState("20:00");
   const [newService, setNewService] = useState("Dom 07/02");
+  const [newServiceTime, setNewServiceTime] = useState("19:00");
 
   const wk = weeks.find((w) => w.id === selectedWeekId) || weeks[0];
 
@@ -70,6 +108,12 @@ export default function ScheduleTab({
   async function saveWeekPatch(
     weekId: string,
     payload: {
+      label?: string;
+      title?: string;
+      rehearsalDate?: string;
+      rehearsalTime?: string;
+      serviceDate?: string;
+      serviceTime?: string;
       roster?: Record<string, string>;
       setlist?: SetlistEntry[];
       ministerName?: string;
@@ -195,8 +239,63 @@ export default function ScheduleTab({
     }
   }
 
-  async function handleCreateWeek(e: React.FormEvent) {
+  function openAddWeekForDate(dateObj?: Date) {
+    setEditingWeek(null);
+    const nextNum = weeks.length + 1;
+    setNewLabel(`Semana ${nextNum}`);
+    if (dateObj) {
+      const dow = dateObj.getUTCDay();
+      const serviceStr = formatShortBrDate(dateObj);
+      // Suggest Thursday of the same week (if Sunday -> -3d, if Friday -> -1d, if Saturday -> -2d, else same day)
+      const offsetToThu = dow === 0 ? -3 : dow >= 4 ? 4 - dow : -1;
+      const rehDate = new Date(
+        Date.UTC(
+          dateObj.getUTCFullYear(),
+          dateObj.getUTCMonth(),
+          dateObj.getUTCDate() + offsetToThu
+        )
+      );
+      setNewService(serviceStr);
+      setNewRehearsal(formatShortBrDate(rehDate));
+      setNewTitle(dow === 0 ? "Culto de Domingo" : `Culto de ${WEEKDAYS_PT[dow]}`);
+    } else {
+      setNewService("Dom 07/02");
+      setNewRehearsal("Qui 04/02");
+      setNewTitle("Culto de Celebração");
+    }
+    setNewRehearsalTime("20:00");
+    setNewServiceTime("19:00");
+    setShowWeekModal(true);
+  }
+
+  function openEditWeekModal(w: WeekSchedule) {
+    setEditingWeek(w);
+    setNewLabel(w.label);
+    setNewTitle(w.title);
+    setNewRehearsal(w.rehearsalDate);
+    setNewRehearsalTime(w.rehearsalTime);
+    setNewService(w.serviceDate);
+    setNewServiceTime(w.serviceTime);
+    setShowWeekModal(true);
+  }
+
+  async function handleSaveWeekModal(e: React.FormEvent) {
     e.preventDefault();
+    if (editingWeek) {
+      await saveWeekPatch(editingWeek.id, {
+        label: newLabel,
+        title: newTitle,
+        rehearsalDate: newRehearsal,
+        rehearsalTime: newRehearsalTime,
+        serviceDate: newService,
+        serviceTime: newServiceTime,
+      });
+      setShowWeekModal(false);
+      setEditingWeek(null);
+      onToast("Dia de culto atualizado!");
+      return;
+    }
+
     setSaving(true);
     try {
       const res = await fetch("/api/weeks", {
@@ -207,17 +306,19 @@ export default function ScheduleTab({
           label: newLabel,
           title: newTitle,
           rehearsalDate: newRehearsal,
+          rehearsalTime: newRehearsalTime,
           serviceDate: newService,
+          serviceTime: newServiceTime,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        onToast(data.error || "Erro ao criar semana.");
+        onToast(data.error || "Erro ao criar dia de culto.");
         return;
       }
       await onUpdated();
-      setShowNewWeekModal(false);
-      onToast("Nova semana adicionada!");
+      setShowWeekModal(false);
+      onToast("Novo dia de culto adicionado ao mês!");
     } catch {
       onToast("Erro de conexão.");
     } finally {
@@ -225,18 +326,33 @@ export default function ScheduleTab({
     }
   }
 
-  if (!wk) {
-    return (
-      <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 text-sm text-[var(--muted)]">
-        Nenhuma semana cadastrada ainda.
-      </div>
-    );
+  async function handleDeleteWeek(w: WeekSchedule) {
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/weeks/${w.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        onToast("Erro ao excluir dia de culto.");
+        return;
+      }
+      setShowWeekModal(false);
+      setEditingWeek(null);
+      await onUpdated();
+      onToast(`Culto "${w.serviceDate}" excluído do mês.`);
+    } catch {
+      onToast("Erro de conexão.");
+    } finally {
+      setSaving(false);
+    }
   }
 
-  const unavailCount = members.filter(
-    (m) => !isMemberAvailableInWeek(m.id, wk.id)
-  ).length;
-  const filledCount = ROLES_ORDER.filter((r) => Boolean(wk.roster[r])).length;
+  const calendarCells = getMonthCalendarCells(monthId);
+
+  const unavailCount = wk
+    ? members.filter((m) => !isMemberAvailableInWeek(m.id, wk.id)).length
+    : 0;
+  const filledCount = wk
+    ? ROLES_ORDER.filter((r) => Boolean(wk.roster[r])).length
+    : 0;
 
   return (
     <div className="space-y-5">
@@ -256,19 +372,31 @@ export default function ScheduleTab({
             </span>
           </div>
           <p className="text-sm text-[var(--muted)]">
-            Cada função exibe <strong>apenas</strong> integrantes aptos na
-            função e sem indisponibilidade na semana (Quinta + Domingo livres).
+            Marque ou altere os dias de culto no calendário e escale apenas
+            integrantes disponíveis na semana.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowNewWeekModal(true)}
+            onClick={() => setShowCalendar((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition ${
+              showCalendar
+                ? "bg-[var(--primary)]/15 border-[var(--primary)] text-[var(--fg)]"
+                : "bg-[var(--surface)] border-[var(--border)]"
+            }`}
+          >
+            <CalendarDays className="w-3.5 h-3.5" />
+            {showCalendar ? "Ocultar Calendário" : "Calendário de Cultos"}
+          </button>
+          <button
+            type="button"
+            onClick={() => openAddWeekForDate()}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:opacity-85 text-xs font-medium"
           >
             <Plus className="w-3.5 h-3.5" />
-            Nova Semana
+            Novo Culto
           </button>
           <button
             type="button"
@@ -280,11 +408,97 @@ export default function ScheduleTab({
         </div>
       </div>
 
+      {/* Monthly Service Calendar */}
+      {showCalendar && (
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold">
+                Calendário de Cultos — {formatMonthLabel(monthId)}
+              </h3>
+              <p className="text-xs text-[var(--muted)]">
+                Clique em um dia vazio para <strong>adicionar um culto</strong>{" "}
+                (ex: Sexta-feira) ou clique em um dia marcado para{" "}
+                <strong>modificar / excluir</strong>.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-fg)] font-semibold">
+                Dia de Culto ({weeks.length})
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1.5 text-center">
+            {WEEKDAYS_PT.map((wd) => (
+              <div
+                key={wd}
+                className="text-xs font-bold text-[var(--muted)] py-1"
+              >
+                {wd}
+              </div>
+            ))}
+            {calendarCells.map((cell, idx) => {
+              if (!cell.day) {
+                return <div key={`empty-${idx}`} className="h-14 rounded-xl" />;
+              }
+              const matchedWeek = weeks.find((w) =>
+                w.serviceDate.includes(cell.ddmm)
+              );
+              return (
+                <button
+                  key={cell.ddmm}
+                  type="button"
+                  onClick={() =>
+                    matchedWeek
+                      ? openEditWeekModal(matchedWeek)
+                      : openAddWeekForDate(cell.dateObj)
+                  }
+                  className={`h-14 p-1.5 rounded-xl border text-left flex flex-col justify-between transition ${
+                    matchedWeek
+                      ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)] shadow-sm"
+                      : "bg-[var(--surface)] border-[var(--border)] hover:border-[var(--primary)]"
+                  }`}
+                >
+                  <span className="text-xs font-bold leading-none">
+                    {cell.day}
+                  </span>
+                  {matchedWeek ? (
+                    <span className="text-xs font-medium truncate leading-tight opacity-95">
+                      {matchedWeek.serviceTime} • {matchedWeek.title}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-[var(--muted)] opacity-60 leading-none">
+                      + culto
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {!wk ? (
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 text-center space-y-3">
+          <div className="text-sm text-[var(--muted)]">
+            Nenhum dia de culto marcado em {formatMonthLabel(monthId)}.
+          </div>
+          <button
+            type="button"
+            onClick={() => openAddWeekForDate()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Adicionar Dia de Culto
+          </button>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left Week List */}
         <div className="lg:col-span-4 space-y-2.5">
           <div className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)] px-1">
-            Semanas (Ensaio Qui + Culto Dom)
+            Cultos do Mês ({weeks.length})
           </div>
           <div className="space-y-2">
             {weeks.map((w) => {
@@ -293,11 +507,15 @@ export default function ScheduleTab({
                 Boolean(w.roster[r])
               ).length;
               return (
-                <button
+                <div
                   key={w.id}
-                  type="button"
                   onClick={() => onSelectWeek(w.id)}
-                  className={`w-full text-left p-3.5 rounded-xl border transition ${
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") onSelectWeek(w.id);
+                  }}
+                  className={`w-full text-left p-3.5 rounded-xl border transition cursor-pointer ${
                     active
                       ? "bg-[var(--card)] border-[var(--primary)] shadow-sm"
                       : "bg-[var(--card)] border-[var(--border)] hover:opacity-90"
@@ -307,16 +525,29 @@ export default function ScheduleTab({
                     <span className="text-xs font-bold">
                       {w.label} • {w.serviceDate}
                     </span>
-                    <span className="text-xs text-[var(--muted)]">
-                      {filled}/{ROLES_ORDER.length} funções
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs text-[var(--muted)]">
+                        {filled}/{ROLES_ORDER.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditWeekModal(w);
+                        }}
+                        title="Modificar ou excluir este dia de culto"
+                        className="p-1 rounded-md text-[var(--muted)] hover:text-[var(--primary)]"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <div className="text-sm font-semibold">{w.title}</div>
                   <div className="text-xs text-[var(--muted)] mt-1">
                     Ensaio: {w.rehearsalDate} • Ministro Principal:{" "}
                     {w.ministerName || "A definir"}
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -628,19 +859,27 @@ export default function ScheduleTab({
           </div>
         </div>
       </div>
+      )}
 
-      {/* Modal: Nova Semana */}
-      {showNewWeekModal && (
+      {/* Modal: Adicionar / Editar / Excluir Dia de Culto */}
+      {showWeekModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           <form
-            onSubmit={handleCreateWeek}
+            onSubmit={handleSaveWeekModal}
             className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 w-full max-w-md space-y-3 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold">Adicionar Nova Semana</h3>
+              <h3 className="text-base font-bold">
+                {editingWeek
+                  ? `Editar Culto — ${editingWeek.serviceDate}`
+                  : "Adicionar Dia de Culto"}
+              </h3>
               <button
                 type="button"
-                onClick={() => setShowNewWeekModal(false)}
+                onClick={() => {
+                  setShowWeekModal(false);
+                  setEditingWeek(null);
+                }}
                 className="p-1 text-[var(--muted)]"
               >
                 <X className="w-4 h-4" />
@@ -666,37 +905,73 @@ export default function ScheduleTab({
                 />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="col-span-2">
                 <label className="block text-xs font-medium mb-1">
-                  Ensaio (Quinta)
+                  Data do Ensaio
                 </label>
                 <input
                   required
                   value={newRehearsal}
                   onChange={(e) => setNewRehearsal(e.target.value)}
+                  placeholder="Ex: Qui 07/01"
                   className="w-full px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm"
                 />
               </div>
               <div>
+                <label className="block text-xs font-medium mb-1">Hora</label>
+                <input
+                  required
+                  value={newRehearsalTime}
+                  onChange={(e) => setNewRehearsalTime(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="col-span-2">
                 <label className="block text-xs font-medium mb-1">
-                  Culto (Domingo)
+                  Data do Culto
                 </label>
                 <input
                   required
                   value={newService}
                   onChange={(e) => setNewService(e.target.value)}
+                  placeholder="Ex: Sex 08/01 ou Dom 10/01"
+                  className="w-full px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Hora</label>
+                <input
+                  required
+                  value={newServiceTime}
+                  onChange={(e) => setNewServiceTime(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm"
                 />
               </div>
             </div>
-            <button
-              type="submit"
-              disabled={saving}
-              className="w-full py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
-            >
-              Criar Semana
-            </button>
+
+            <div className="flex items-center gap-2 pt-1">
+              {editingWeek && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleDeleteWeek(editingWeek)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-rose-500/40 text-rose-500 text-xs font-semibold hover:bg-rose-500/10"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Excluir Culto
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={saving}
+                className="flex-1 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
+              >
+                {editingWeek ? "Salvar Alterações" : "Criar Dia de Culto"}
+              </button>
+            </div>
           </form>
         </div>
       )}

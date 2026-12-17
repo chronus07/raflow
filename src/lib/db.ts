@@ -128,7 +128,7 @@ async function initSchemaAndSeed(client: Client) {
       ["cat_worship", "Worship", "badge-purple", 3],
       ["cat_groove", "Groove", "badge-warning", 4],
       ["cat_pentecostal", "Pentecostal", "badge-danger", 5],
-      ["cat_novas_sugestoes", "Músicas Novas / Sugestões", "badge-info", 6],
+      ["cat_novas_sugestoes", "Música Nova", "badge-info", 6],
     ];
     for (const c of defaultCats) {
       await client.execute({

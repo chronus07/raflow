@@ -867,16 +867,43 @@ export default function MuralTab({
                     : "border-[var(--border)] z-10"
                 }`}
               >
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <div>
-                    <div className="text-sm font-bold leading-snug">
-                      {sg.title}
+                <div className="space-y-2 mb-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-bold leading-snug truncate" title={sg.title}>
+                        {sg.title}
+                      </div>
+                      <div className="text-xs text-[var(--muted)] truncate">
+                        {sg.artist}
+                      </div>
                     </div>
-                    <div className="text-xs text-[var(--muted)]">
-                      {sg.artist}
-                    </div>
+                    {(canEdit || isLeader) && (
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => openEditSongModal(sg)}
+                            className="p-1 rounded-md text-[var(--muted)] hover:text-[var(--primary)]"
+                            title="Editar música"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {isLeader && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSong(sg)}
+                            className="p-1 rounded-md text-[var(--muted)] hover:text-rose-500"
+                            title="Remover música"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       disabled={!canEdit}
@@ -884,7 +911,7 @@ export default function MuralTab({
                       title={canEdit ? "Clique para alterar categoria" : undefined}
                       className={`${categoryBadgeClass(
                         sg.category
-                      )} px-2 py-1 rounded-full text-xs font-medium`}
+                      )} px-2 py-0.5 rounded-full text-xs font-medium`}
                     >
                       {sg.category || "Adoração"}
                     </button>
@@ -895,30 +922,10 @@ export default function MuralTab({
                       title={canEdit ? "Clique para alternar nível" : undefined}
                       className={`${levelBadgeClass(
                         sg.level
-                      )} px-2 py-1 rounded-full text-xs font-semibold`}
+                      )} px-2 py-0.5 rounded-full text-xs font-semibold`}
                     >
                       {sg.level}
                     </button>
-                    {canEdit && (
-                      <button
-                        type="button"
-                        onClick={() => openEditSongModal(sg)}
-                        className="p-1 rounded-md text-[var(--muted)] hover:text-[var(--primary)]"
-                        title="Editar música"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    {isLeader && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteSong(sg)}
-                        className="p-1 rounded-md text-[var(--muted)] hover:text-rose-500"
-                        title="Remover música"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
                   </div>
                 </div>
 

@@ -71,15 +71,18 @@ export default function OverviewTab({
         counts[p] = (counts[p] || 0) + 1;
       });
 
-      w.setlist.forEach((songId) => {
-        if (!songUsageMap[songId]) songUsageMap[songId] = [];
-        const sg = songs.find((s) => s.id === songId);
-        const matchKey = sg?.keys.find((k) => k.minister === w.ministerName);
-        songUsageMap[songId].push({
+      w.setlist.forEach((entry) => {
+        if (!songUsageMap[entry.songId]) songUsageMap[entry.songId] = [];
+        const sg = songs.find((s) => s.id === entry.songId);
+        const songMin = entry.minister || w.ministerName || "";
+        const matchKey = songMin
+          ? sg?.keys.find((k) => k.minister === songMin)
+          : undefined;
+        songUsageMap[entry.songId].push({
           weekLabel: w.label,
           serviceDate: w.serviceDate,
-          minister: w.ministerName || "A definir",
-          key: matchKey ? matchKey.key : sg?.keys[0]?.key || "C",
+          minister: songMin || "A definir",
+          key: matchKey ? matchKey.key : sg?.keys[0]?.key || "—",
         });
       });
     });
@@ -105,11 +108,15 @@ export default function OverviewTab({
       ).join(" | ");
       lines.push(`Equipe: ${banda}`);
       const mus = w.setlist
-        .map((sid) => {
-          const sg = songs.find((s) => s.id === sid);
+        .map((entry) => {
+          const sg = songs.find((s) => s.id === entry.songId);
           if (!sg) return "";
-          const mk = sg.keys.find((k) => k.minister === w.ministerName);
-          return `${sg.title} (${mk ? mk.key : sg.keys[0]?.key || "C"})`;
+          const songMin = entry.minister || w.ministerName || "";
+          const mk = songMin
+            ? sg.keys.find((k) => k.minister === songMin)
+            : undefined;
+          const minShort = songMin ? ` - ${songMin.split(" ")[0]}` : "";
+          return `${sg.title} (${mk ? mk.key : "s/ tom"}${minShort})`;
         })
         .filter(Boolean)
         .join(", ");
@@ -369,16 +376,16 @@ export default function OverviewTab({
                       </div>
                     ) : (
                       <div className="space-y-2">
-                        {w.setlist.map((songId, idx) => {
-                          const sg = songs.find((s) => s.id === songId);
+                        {w.setlist.map((entry, idx) => {
+                          const sg = songs.find((s) => s.id === entry.songId);
                           if (!sg) return null;
-                          const mk = sg.keys.find(
-                            (k) => k.minister === w.ministerName
-                          );
-                          const keyVal = mk ? mk.key : sg.keys[0]?.key || "C";
+                          const songMin = entry.minister || w.ministerName || "";
+                          const mk = songMin
+                            ? sg.keys.find((k) => k.minister === songMin)
+                            : undefined;
                           return (
                             <div
-                              key={`${songId}-${idx}`}
+                              key={`${entry.songId}-${idx}`}
                               className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)]"
                             >
                               <div className="flex items-center gap-2.5">
@@ -390,13 +397,20 @@ export default function OverviewTab({
                                     {sg.title}
                                   </div>
                                   <div className="text-xs text-[var(--muted)]">
-                                    {sg.artist} • {sg.bpm}
+                                    {sg.artist} • Ministro:{" "}
+                                    <strong className="text-[var(--fg)]">
+                                      {songMin || "A definir"}
+                                    </strong>
                                   </div>
                                 </div>
                               </div>
                               <div className="flex items-center gap-1.5">
-                                <span className="badge-info px-2.5 py-0.5 rounded-md text-xs font-bold">
-                                  Tom: {keyVal}
+                                <span
+                                  className={`${
+                                    mk ? "badge-info" : "badge-warning"
+                                  } px-2.5 py-0.5 rounded-md text-xs font-bold`}
+                                >
+                                  {mk ? `Tom: ${mk.key}` : "Sem tom"}
                                 </span>
                                 <span
                                   className={`${levelBadgeClass(

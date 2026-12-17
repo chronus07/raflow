@@ -2,15 +2,16 @@ import { createClient, type Client } from "@libsql/client";
 import fs from "node:fs";
 import path from "node:path";
 import bcrypt from "bcryptjs";
-import type {
-  AccessLevel,
-  AuthProvider,
-  AvailabilityEntry,
-  PublicUser,
-  SongItem,
-  SongLevel,
-  UserStatus,
-  WeekSchedule,
+import {
+  normalizeSetlist,
+  type AccessLevel,
+  type AuthProvider,
+  type AvailabilityEntry,
+  type PublicUser,
+  type SongItem,
+  type SongLevel,
+  type UserStatus,
+  type WeekSchedule,
 } from "./types";
 
 const globalForDb = globalThis as unknown as {
@@ -304,7 +305,10 @@ export async function listWeeks(): Promise<WeekSchedule[]> {
     serviceTime: String(r.service_time),
     ministerName: String(r.minister_name || ""),
     roster: JSON.parse(String(r.roster_json || "{}")),
-    setlist: JSON.parse(String(r.setlist_json || "[]")),
+    setlist: normalizeSetlist(
+      JSON.parse(String(r.setlist_json || "[]")),
+      String(r.minister_name || "")
+    ),
     sortOrder: Number(r.sort_order || 0),
   }));
 }

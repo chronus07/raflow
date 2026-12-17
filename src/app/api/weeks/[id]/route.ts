@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireLeader } from "@/lib/auth";
 import { getDb, listAvailability, listUsers, listWeeks } from "@/lib/db";
-import { getWeekConflictLabel } from "@/lib/types";
+import { getWeekConflictLabel, normalizeSetlist } from "@/lib/types";
 
 export async function PUT(
   request: Request,
@@ -32,9 +32,12 @@ export async function PUT(
         ? body.roster
         : JSON.parse(String(existing.roster_json || "{}"));
 
-    const setlist: string[] = Array.isArray(body.setlist)
-      ? body.setlist.map(String)
-      : JSON.parse(String(existing.setlist_json || "[]"));
+    const setlist = Array.isArray(body.setlist)
+      ? normalizeSetlist(body.setlist)
+      : normalizeSetlist(
+          JSON.parse(String(existing.setlist_json || "[]")),
+          String(existing.minister_name || "")
+        );
 
     const title =
       typeof body.title === "string" && body.title.trim()

@@ -5,6 +5,7 @@ import {
   ROLES_ORDER,
   type AvailabilityEntry,
   type PublicUser,
+  type SetlistEntry,
   type SongItem,
   type WeekSchedule,
 } from "@/lib/types";
@@ -58,7 +59,11 @@ export default function ScheduleTab({
 
   async function saveWeekPatch(
     weekId: string,
-    payload: { roster?: Record<string, string>; setlist?: string[]; ministerName?: string }
+    payload: {
+      roster?: Record<string, string>;
+      setlist?: SetlistEntry[];
+      ministerName?: string;
+    }
   ) {
     setSaving(true);
     try {
@@ -100,12 +105,32 @@ export default function ScheduleTab({
     if (!wk) return;
     const chosenId = songToAdd || songs[0]?.id;
     if (!chosenId) return;
-    if (wk.setlist.includes(chosenId)) {
+    if (wk.setlist.some((item) => item.songId === chosenId)) {
       onToast("Esta música já está no setlist deste dia.");
       return;
     }
-    await saveWeekPatch(wk.id, { setlist: [...wk.setlist, chosenId] });
+    const defaultMinister = wk.ministerName || wk.roster.Ministro || "";
+    await saveWeekPatch(wk.id, {
+      setlist: [...wk.setlist, { songId: chosenId, minister: defaultMinister }],
+    });
     onToast("Música adicionada ao culto!");
+  }
+
+  async function handleChangeSongMinister(idx: number, minister: string) {
+    if (!wk) return;
+    const next = wk.setlist.map((item, i) =>
+      i === idx ? { ...item, minister } : item
+    );
+    await saveWeekPatch(wk.id, { setlist: next });
+    if (minister) {
+      const sg = songs.find((s) => s.id === wk.setlist[idx]?.songId);
+      const foundKey = sg?.keys.find((k) => k.minister === minister);
+      if (foundKey) {
+        onToast(`Tom ${foundKey.key} puxado do mural para ${minister}!`);
+      } else {
+        onToast(`${minister} não possui tom tagueado no mural para esta música.`);
+      }
+    }
   }
 
   async function handleRemoveSong(idx: number) {
@@ -332,10 +357,8 @@ export default function ScheduleTab({
                   Músicas da Semana (Setlist)
                 </h3>
                 <p className="text-xs text-[var(--muted)]">
-                  Tom ajustado automaticamente para o ministro:{" "}
-                  <strong className="text-[var(--fg)]">
-                    {wk.ministerName || "A definir"}
-                  </strong>
+                  Escolha o ministro de cada música individualmente — o tom é
+                  puxado automaticamente do Mural de Repertório.
                 </p>
               </div>
 
@@ -368,21 +391,36 @@ export default function ScheduleTab({
               </div>
             ) : (
               <div className="space-y-2">
-                {wk.setlist.map((songId, idx) => {
-                  const sg = songs.find((s) => s.id === songId);
+                {wk.setlist.map((entry, idx) => {
+                  const sg = songs.find((s) => s.id === entry.songId);
                   if (!sg) return null;
-                  const mk = sg.keys.find((k) => k.minister === wk.ministerName);
-                  const keyDisplay = mk
-                    ? `Tom: ${mk.key} (${wk.ministerName.split(" ")[0]})`
-                    : `Tom padrão: ${sg.keys[0]?.key || "C"}`;
+                  const songMinister = entry.minister || wk.ministerName || "";
+                  const mk = songMinister
+                    ? sg.keys.find((k) => k.minister === songMinister)
+                    : undefined;
+
+                  const ministerOptions = Array.from(
+                    new Set([
+                      ...members
+                        .filter(
+                          (m) =>
+                            m.status === "ACTIVE" &&
+                            (m.roles.includes("Ministro") ||
+                              m.accessLevel === "Ministro" ||
+                              m.accessLevel === "Líder")
+                        )
+                        .map((m) => m.name),
+                      ...sg.keys.map((k) => k.minister),
+                    ])
+                  );
 
                   return (
                     <div
-                      key={`${songId}-${idx}`}
-                      className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]"
+                      key={`${entry.songId}-${idx}`}
+                      className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]"
                     >
-                      <div className="flex items-center gap-3">
-                        <span className="w-6 h-6 rounded-md bg-[var(--card)] border border-[var(--border)] text-xs font-bold flex items-center justify-center">
+                      <div className="flex items-center gap-3 min-w-[200px]">
+                        <span className="w-6 h-6 rounded-md bg-[var(--card)] border border-[var(--border)] text-xs font-bold flex items-center justify-center shrink-0">
                           {idx + 1}
                         </span>
                         <div>
@@ -392,10 +430,45 @@ export default function ScheduleTab({
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className="badge-info px-2.5 py-1 rounded-lg text-xs font-semibold">
-                          {keyDisplay}
-                        </span>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={songMinister}
+                          disabled={saving}
+                          onChange={(e) =>
+                            handleChangeSongMinister(idx, e.target.value)
+                          }
+                          title="Ministro desta música"
+                          className="px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-medium"
+                        >
+                          <option value="">— Ministro da música —</option>
+                          {ministerOptions.map((minName) => {
+                            const hasKey = sg.keys.find(
+                              (k) => k.minister === minName
+                            );
+                            return (
+                              <option key={minName} value={minName}>
+                                {minName}
+                                {hasKey ? ` (Tom: ${hasKey.key})` : " (sem tom no mural)"}
+                              </option>
+                            );
+                          })}
+                        </select>
+
+                        {mk ? (
+                          <span className="badge-info px-2.5 py-1 rounded-lg text-xs font-bold">
+                            Tom: {mk.key}
+                          </span>
+                        ) : songMinister ? (
+                          <span className="badge-warning px-2.5 py-1 rounded-lg text-xs font-semibold">
+                            Sem tom p/ {songMinister.split(" ")[0]}
+                          </span>
+                        ) : (
+                          <span className="badge-warning px-2.5 py-1 rounded-lg text-xs font-semibold">
+                            Defina o ministro
+                          </span>
+                        )}
+
                         <span
                           className={`${levelBadgeClass(
                             sg.level

@@ -39,6 +39,36 @@ export interface PublicUser {
   createdAt: string;
 }
 
+export interface SetlistEntry {
+  songId: string;
+  minister?: string;
+}
+
+export function normalizeSetlist(
+  raw: unknown,
+  fallbackMinister = ""
+): SetlistEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item): SetlistEntry | null => {
+      if (typeof item === "string") {
+        return { songId: item, minister: fallbackMinister || undefined };
+      }
+      if (item && typeof item === "object" && "songId" in item) {
+        const obj = item as { songId: unknown; minister?: unknown };
+        return {
+          songId: String(obj.songId),
+          minister:
+            typeof obj.minister === "string" && obj.minister.trim()
+              ? obj.minister.trim()
+              : fallbackMinister || undefined,
+        };
+      }
+      return null;
+    })
+    .filter((x): x is SetlistEntry => Boolean(x && x.songId));
+}
+
 export interface WeekSchedule {
   id: string;
   monthId: string;
@@ -50,7 +80,7 @@ export interface WeekSchedule {
   serviceTime: string;
   ministerName: string;
   roster: Record<string, string>;
-  setlist: string[];
+  setlist: SetlistEntry[];
   sortOrder: number;
 }
 

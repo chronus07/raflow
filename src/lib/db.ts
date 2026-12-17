@@ -171,109 +171,19 @@ async function initSchemaAndSeed(client: Client) {
     });
   }
 
-  const countRes = await client.execute("SELECT COUNT(*) as cnt FROM users");
-  const cnt = Number(countRes.rows[0]?.cnt ?? 0);
-  if (cnt > 1) return;
-
-  const now = new Date().toISOString();
-  const demoPassHash = bcrypt.hashSync("123456", 10);
-
-  const seedUsers: Array<
-    [string, string, string, string, string, AuthProvider, string[], AccessLevel, UserStatus]
-  > = [
-    ["u1", "Ana Silva", "ana@igreja.org", "(11) 99100-0001", demoPassHash, "google", ["Ministro", "Violão", "Backing"], "Líder", "ACTIVE"],
-    ["u2", "Lucas Mendes", "lucas@igreja.org", "(11) 99100-0002", demoPassHash, "email", ["Ministro", "Violão", "Baixo"], "Ministro", "ACTIVE"],
-    ["u3", "Carla Rocha", "carla@gmail.com", "(11) 99100-0003", demoPassHash, "google", ["Ministro", "Backing"], "Ministro", "ACTIVE"],
-    ["u4", "Pedro Lima", "pedro@gmail.com", "(11) 99100-0004", demoPassHash, "google", ["Guitarra"], "Músico", "ACTIVE"],
-    ["u5", "Mateus Oliveira", "mateus@igreja.org", "(11) 99100-0005", demoPassHash, "email", ["Teclado"], "Músico", "ACTIVE"],
-    ["u6", "Bruno Dias", "bruno@gmail.com", "(11) 99100-0006", demoPassHash, "google", ["Baixo"], "Músico", "ACTIVE"],
-    ["u7", "Rafael Souza", "rafael@igreja.org", "(11) 99100-0007", demoPassHash, "email", ["Bateria"], "Músico", "ACTIVE"],
-    ["u8", "Gabriel Costa", "gabriel@gmail.com", "(11) 99100-0008", demoPassHash, "google", ["Bateria", "Violão"], "Músico", "ACTIVE"],
-    ["u9", "Mariana Alves", "mariana@igreja.org", "(11) 99100-0009", demoPassHash, "email", ["Backing", "Teclado"], "Músico", "ACTIVE"],
-    ["u10", "Júlia Ferreira", "julia.f@gmail.com", "(11) 99200-0010", demoPassHash, "google", ["Backing", "Ministro"], "Músico", "PENDING"],
-    ["u11", "Thiago Alves", "thiago.alves@igreja.org", "(11) 99200-0011", demoPassHash, "email", ["Bateria", "Som / Mídia"], "Músico", "PENDING"],
-  ];
-
-  for (const u of seedUsers) {
-    await client.execute({
-      sql: `INSERT INTO users (id, name, email, phone, password_hash, auth_provider, roles_json, access_level, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [u[0], u[1], u[2], u[3], u[4], u[5], JSON.stringify(u[6]), u[7], u[8], now],
-    });
-  }
-
-  const seedWeeks: Array<
-    [string, string, string, string, string, string, string, string, string, Record<string, string>, string[], number]
-  > = [
-    [
-      "w1", "2027-01", "Semana 1", "Culto da Família", "Qui 07/01", "20:00", "Dom 10/01", "19:00", "Ana Silva",
-      { Ministro: "Ana Silva", Backing: "Carla Rocha", Violão: "Ana Silva", Guitarra: "Pedro Lima", Teclado: "Mateus Oliveira", Baixo: "Lucas Mendes", Bateria: "Rafael Souza" },
-      ["song1", "song2", "song4"], 1,
-    ],
-    [
-      "w2", "2027-01", "Semana 2", "Culto de Adoração", "Qui 14/01", "20:00", "Dom 17/01", "19:00", "Lucas Mendes",
-      { Ministro: "Lucas Mendes", Backing: "Carla Rocha", Violão: "Lucas Mendes", Guitarra: "Pedro Lima", Teclado: "Mateus Oliveira", Baixo: "Bruno Dias", Bateria: "Rafael Souza" },
-      ["song2", "song5", "song1"], 2,
-    ],
-    [
-      "w3", "2027-01", "Semana 3", "Culto da Palavra", "Qui 21/01", "20:00", "Dom 24/01", "19:00", "Carla Rocha",
-      { Ministro: "Carla Rocha", Backing: "", Violão: "Lucas Mendes", Guitarra: "Pedro Lima", Teclado: "Mateus Oliveira", Baixo: "Bruno Dias", Bateria: "Gabriel Costa" },
-      ["song3", "song4", "song6"], 3,
-    ],
-    [
-      "w4", "2027-01", "Semana 4", "Santa Ceia", "Qui 28/01", "20:00", "Dom 31/01", "19:00", "Ana Silva",
-      { Ministro: "Ana Silva", Backing: "Carla Rocha", Violão: "Ana Silva", Guitarra: "Pedro Lima", Teclado: "Mateus Oliveira", Baixo: "Bruno Dias", Bateria: "Rafael Souza" },
-      ["song1", "song3", "song6"], 4,
-    ],
-  ];
-
-  for (const w of seedWeeks) {
-    await client.execute({
-      sql: `INSERT INTO weeks (id, month_id, label, title, rehearsal_date, rehearsal_time, service_date, service_time, minister_name, roster_json, setlist_json, sort_order)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], JSON.stringify(w[9]), JSON.stringify(w[10]), w[11]],
-    });
-  }
-
-  const availSeed: Array<[string, string, number, number, string]> = [
-    ["u1", "w2", 0, 1, "Faculdade na quinta à noite"],
-    ["u1", "w3", 1, 0, "Viagem em família"],
-    ["u2", "w4", 0, 0, "Retiro jovens"],
-    ["u6", "w1", 0, 1, "Plantão na quinta"],
-    ["u7", "w3", 0, 0, "Trabalho fora"],
-    ["u8", "w2", 0, 1, "Curso quinta à noite"],
-    ["u9", "w3", 0, 0, "Viagem"],
-  ];
-
-  for (const a of availSeed) {
-    await client.execute({
-      sql: `INSERT INTO availability (user_id, week_id, thu_ok, sun_ok, reason, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?)`,
-      args: [a[0], a[1], a[2], a[3], a[4], now],
-    });
-  }
+  // Only seed initial songs if songs table is empty on a brand-new database
+  const songCountRes = await client.execute("SELECT COUNT(*) as cnt FROM songs");
+  if (Number(songCountRes.rows[0]?.cnt ?? 0) > 0) return;
 
   const seedSongs: Array<
     [string, string, string, string, SongLevel, string, number, number, Array<{ minister: string; key: string }>]
   > = [
-    ["song1", "Bondade de Deus", "Isaías Saad", "63 BPM • 4/4", "Dominada", "Adoração", 18, 54, [
-      { minister: "Ana Silva", key: "G" }, { minister: "Lucas Mendes", key: "E" }, { minister: "Carla Rocha", key: "A" },
-    ]],
-    ["song3", "Lugar Secreto", "Gabriela Rocha", "68 BPM • 4/4", "Dominada", "Adoração", 18, 290, [
-      { minister: "Ana Silva", key: "C" }, { minister: "Carla Rocha", key: "D" },
-    ]],
-    ["song2", "Ele Vem", "Gabriel Guedes", "128 BPM • 4/4", "Dominada", "Celebração", 394, 54, [
-      { minister: "Lucas Mendes", key: "E" }, { minister: "Ana Silva", key: "G" },
-    ]],
-    ["song4", "A Casa É Sua", "Casa Worship", "72 BPM • 4/4", "Em Ensaio", "Celebração", 394, 290, [
-      { minister: "Ana Silva", key: "D" }, { minister: "Carla Rocha", key: "C" },
-    ]],
-    ["song5", "Me Atraiu", "Gabriela Rocha", "66 BPM • 6/8", "Nova", "Novas", 770, 54, [
-      { minister: "Lucas Mendes", key: "F" }, { minister: "Ana Silva", key: "G" },
-    ]],
-    ["song6", "És Tudo", "Morada", "74 BPM • 4/4", "Em Ensaio", "Novas", 770, 290, [
-      { minister: "Carla Rocha", key: "B" }, { minister: "Lucas Mendes", key: "A" },
-    ]],
+    ["song1", "Bondade de Deus", "Isaías Saad", "", "Dominada", "Adoração", 18, 54, []],
+    ["song3", "Lugar Secreto", "Gabriela Rocha", "", "Dominada", "Adoração", 18, 290, []],
+    ["song2", "Ele Vem", "Gabriel Guedes", "", "Dominada", "Celebração", 394, 54, []],
+    ["song4", "A Casa É Sua", "Casa Worship", "", "Em Ensaio", "Celebração", 394, 290, []],
+    ["song5", "Me Atraiu", "Gabriela Rocha", "", "Nova", "Worship", 770, 54, []],
+    ["song6", "És Tudo", "Morada", "", "Em Ensaio", "Worship", 770, 290, []],
   ];
 
   for (const s of seedSongs) {

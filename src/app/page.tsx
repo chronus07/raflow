@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
-import { listAvailability, listSongs, listUsers, listWeeks } from "@/lib/db";
+import { listAvailability, listCategories, listSongs, listUsers, listWeeks } from "@/lib/db";
 import PortalApp from "@/components/PortalApp";
 
 export const dynamic = "force-dynamic";
@@ -13,10 +13,11 @@ export default async function HomePage() {
 
   const initialMonthId = "2027-01";
   const isLeader = user.accessLevel === "Líder";
-  const [allUsers, weeks, songs, availability] = await Promise.all([
+  const [allUsers, weeks, songs, categories, availability] = await Promise.all([
     listUsers(),
     listWeeks(initialMonthId),
     listSongs(),
+    listCategories(),
     isLeader ? listAvailability() : listAvailability(user.id),
   ]);
 
@@ -34,6 +35,7 @@ export default async function HomePage() {
       initialMonthId={initialMonthId}
       initialWeeks={weeks}
       initialSongs={songs}
+      initialCategories={categories}
       initialMembers={members}
       initialPendingUsers={pendingUsers}
       initialBlockedUsers={blockedUsers}

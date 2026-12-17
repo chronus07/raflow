@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/auth";
-import { listAvailability, listSongs, listUsers, listWeeks } from "@/lib/db";
+import { listAvailability, listCategories, listSongs, listUsers, listWeeks } from "@/lib/db";
 import { isValidMonthId } from "@/lib/types";
 
 export async function GET(request: Request) {
@@ -15,10 +15,11 @@ export async function GET(request: Request) {
 
   const { user } = auth;
   const isLeader = user.accessLevel === "Líder";
-  const [allUsers, weeks, songs, availability] = await Promise.all([
+  const [allUsers, weeks, songs, categories, availability] = await Promise.all([
     listUsers(),
     listWeeks(monthId),
     listSongs(),
+    listCategories(),
     isLeader ? listAvailability() : listAvailability(user.id),
   ]);
 
@@ -31,6 +32,7 @@ export async function GET(request: Request) {
     monthId,
     weeks,
     songs,
+    categories,
     members,
     pendingUsers,
     blockedUsers,

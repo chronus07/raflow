@@ -1,54 +1,40 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import {
-  SONG_CATEGORIES,
-  type PublicUser,
-  type SongCategory,
-  type SongItem,
-  type SongLevel,
+import type {
+  CategoryItem,
+  PublicUser,
+  SongCategory,
+  SongItem,
+  SongLevel,
 } from "@/lib/types";
-import { ExternalLink, Grid, Plus, Trash2, X, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  ExternalLink,
+  FolderPlus,
+  Grid,
+  Plus,
+  Trash2,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 
 interface MuralTabProps {
   user: PublicUser;
   songs: SongItem[];
+  categories: CategoryItem[];
   members: PublicUser[];
   onUpdated: () => Promise<void>;
   onToast: (msg: string) => void;
 }
 
-const CATEGORY_FRAMES: Array<{
-  name: SongCategory;
-  badgeClass: string;
-  left: number;
-}> = [
-  { name: "Adoração", badgeClass: "badge-success", left: 8 },
-  { name: "Celebração", badgeClass: "badge-info", left: 384 },
-  { name: "Worship", badgeClass: "badge-purple", left: 760 },
-  { name: "Groove", badgeClass: "badge-warning", left: 1136 },
-  { name: "Pentecostal", badgeClass: "badge-danger", left: 1512 },
+const BADGE_PALETTE = [
+  { label: "Verde", value: "badge-success" },
+  { label: "Azul", value: "badge-info" },
+  { label: "Roxo", value: "badge-purple" },
+  { label: "Amarelo", value: "badge-warning" },
+  { label: "Vermelho", value: "badge-danger" },
 ];
-
-function getCategoryByX(x: number): SongCategory {
-  let closest: SongCategory = "Adoração";
-  let minDist = Infinity;
-  for (const frame of CATEGORY_FRAMES) {
-    const center = frame.left + 177;
-    const cardCenter = x + 160;
-    const dist = Math.abs(cardCenter - center);
-    if (dist < minDist) {
-      minDist = dist;
-      closest = frame.name;
-    }
-  }
-  return closest;
-}
-
-function categoryBadgeClass(cat: string) {
-  const found = CATEGORY_FRAMES.find((f) => f.name === cat);
-  return found ? found.badgeClass : "badge-info";
-}
 
 function levelBadgeClass(level: string) {
   if (level === "Dominada") return "badge-success";
@@ -59,6 +45,7 @@ function levelBadgeClass(level: string) {
 export default function MuralTab({
   user,
   songs,
+  categories,
   members,
   onUpdated,
   onToast,
@@ -69,7 +56,17 @@ export default function MuralTab({
   const [ministerFilter, setMinisterFilter] = useState("all");
   const [zoom, setZoom] = useState(1);
 
-  // Local positions during active drag for 60fps smoothness
+  // Canvas panning ("mãozinha")
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const [isPanning, setIsPanning] = useState(false);
+  const panRef = useRef<{
+    startX: number;
+    startY: number;
+    scrollLeft: number;
+    scrollTop: number;
+  } | null>(null);
+
+  // Local positions during active card drag
   const [dragPos, setDragPos] = useState<{ id: string; x: number; y: number } | null>(null);
   const dragRef = useRef<{
     id: string;
@@ -85,7 +82,9 @@ export default function MuralTab({
   const [showNewModal, setShowNewModal] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newArtist, setNewArtist] = useState("");
-  const [newCategory, setNewCategory] = useState<SongCategory>("Adoração");
+  const [newCategory, setNewCategory] = useState<SongCategory>(
+    categories[0]?.name || "Adoração"
+  );
   const [newLevel, setNewLevel] = useState<SongLevel>("Nova");
   const [newMinister, setNewMinister] = useState("");
   const [newKey, setNewKey] = useState("G");
@@ -96,13 +95,50 @@ export default function MuralTab({
   const [keyMinister, setKeyMinister] = useState("");
   const [keyValue, setKeyValue] = useState("G");
 
+  // Category manager modal
+  const [showCatModal, setShowCatModal] = useState(false);
+  const [catName, setCatName] = useState("");
+  const [catBadge, setCatBadge] = useState("badge-info");
+  const [savingCat, setSavingCat] = useState(false);
+
   const canEdit =
     user.accessLevel === "Líder" || user.accessLevel === "Ministro";
   const isLeader = user.accessLevel === "Líder";
 
   const ministers = members.filter(
-    (m) => m.roles.includes("Ministro") || m.accessLevel === "Ministro" || m.accessLevel === "Líder"
+    (m) =>
+      m.roles.includes("Ministro") ||
+      m.accessLevel === "Ministro" ||
+      m.accessLevel === "Líder"
   );
+
+  const frames = categories.map((c, idx) => ({
+    ...c,
+    left: 8 + idx * 376,
+  }));
+
+  const stageWidth = Math.max(1140, frames.length * 376 + 24);
+
+  function getCategoryByX(x: number): string {
+    if (frames.length === 0) return "Adoração";
+    let closest = frames[0].name;
+    let minDist = Infinity;
+    for (const frame of frames) {
+      const center = frame.left + 177;
+      const cardCenter = x + 160;
+      const dist = Math.abs(cardCenter - center);
+      if (dist < minDist) {
+        minDist = dist;
+        closest = frame.name;
+      }
+    }
+    return closest;
+  }
+
+  function categoryBadgeClass(catName: string) {
+    const found = categories.find((c) => c.name === catName);
+    return found ? found.badgeClass : "badge-info";
+  }
 
   const filteredSongs = songs.filter((sg) => {
     const matchText =
@@ -134,9 +170,49 @@ export default function MuralTab({
     }
   }
 
-  function handlePointerDown(e: React.PointerEvent<HTMLDivElement>, song: SongItem) {
+  // Hand panning on empty canvas
+  function handleViewportPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest(".mural-card, button, a, input, select")) {
+      return;
+    }
+    const vp = viewportRef.current;
+    if (!vp) return;
+    panRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      scrollLeft: vp.scrollLeft,
+      scrollTop: vp.scrollTop,
+    };
+    setIsPanning(true);
+    vp.setPointerCapture(e.pointerId);
+  }
+
+  function handleViewportPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (!panRef.current || !viewportRef.current) return;
+    const dx = e.clientX - panRef.current.startX;
+    const dy = e.clientY - panRef.current.startY;
+    viewportRef.current.scrollLeft = panRef.current.scrollLeft - dx;
+    viewportRef.current.scrollTop = panRef.current.scrollTop - dy;
+  }
+
+  function handleViewportPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    if (!panRef.current) return;
+    panRef.current = null;
+    setIsPanning(false);
+    if (viewportRef.current?.hasPointerCapture(e.pointerId)) {
+      viewportRef.current.releasePointerCapture(e.pointerId);
+    }
+  }
+
+  // Card drag
+  function handleCardPointerDown(
+    e: React.PointerEvent<HTMLDivElement>,
+    song: SongItem
+  ) {
     if (!canEdit) return;
     if ((e.target as HTMLElement).closest("button, a")) return;
+    e.stopPropagation();
 
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
@@ -152,7 +228,7 @@ export default function MuralTab({
     setDragPos({ id: song.id, x: song.x, y: song.y });
   }
 
-  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+  function handleCardPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     if (!dragRef.current) return;
     const dx = (e.clientX - dragRef.current.startX) / zoom;
     const dy = (e.clientY - dragRef.current.startY) / zoom;
@@ -163,7 +239,7 @@ export default function MuralTab({
     setDragPos({ id: dragRef.current.id, x, y });
   }
 
-  async function handlePointerUp() {
+  async function handleCardPointerUp() {
     if (!dragRef.current) return;
     const { id, curX, curY, origX, origY } = dragRef.current;
     dragRef.current = null;
@@ -183,33 +259,30 @@ export default function MuralTab({
   }
 
   async function cycleCategory(song: SongItem) {
-    if (!canEdit) return;
-    const idx = SONG_CATEGORIES.indexOf(song.category as SongCategory);
-    const next = SONG_CATEGORIES[(idx + 1) % SONG_CATEGORIES.length];
-    const frame = CATEGORY_FRAMES.find((f) => f.name === next);
+    if (!canEdit || frames.length === 0) return;
+    const idx = frames.findIndex((f) => f.name === song.category);
+    const nextFrame = frames[(idx + 1) % frames.length];
     await patchSong(song.id, {
-      category: next,
-      x: frame ? frame.left + 16 : song.x,
+      category: nextFrame.name,
+      x: nextFrame.left + 16,
     });
-    onToast(`"${song.title}" movida para ${next}`);
+    onToast(`"${song.title}" movida para ${nextFrame.name}`);
   }
 
   async function autoArrange() {
-    if (!canEdit) return;
+    if (!canEdit || frames.length === 0) return;
     const rowCounts: Record<string, number> = {};
-    CATEGORY_FRAMES.forEach((f) => (rowCounts[f.name] = 0));
+    frames.forEach((f) => (rowCounts[f.name] = 0));
 
     await Promise.all(
       songs.map((sg) => {
-        const validCat = CATEGORY_FRAMES.some((f) => f.name === sg.category)
-          ? (sg.category as SongCategory)
-          : "Adoração";
-        const frame = CATEGORY_FRAMES.find((f) => f.name === validCat)!;
-        const rowIdx = rowCounts[validCat]++;
+        const frame =
+          frames.find((f) => f.name === sg.category) || frames[0];
+        const rowIdx = rowCounts[frame.name]++;
         return patchSong(sg.id, {
-          category: validCat,
+          category: frame.name,
           x: frame.left + 16,
-          y: 54 + rowIdx * 245,
+          y: 54 + rowIdx * 235,
         });
       })
     );
@@ -219,8 +292,9 @@ export default function MuralTab({
   async function handleCreateSong(e: React.FormEvent) {
     e.preventDefault();
     const min = newMinister || ministers[0]?.name || "Ana Silva";
-    const frame = CATEGORY_FRAMES.find((f) => f.name === newCategory);
-    const catCount = songs.filter((s) => s.category === newCategory).length;
+    const chosenCat = newCategory || frames[0]?.name || "Adoração";
+    const frame = frames.find((f) => f.name === chosenCat) || frames[0];
+    const catCount = songs.filter((s) => s.category === chosenCat).length;
     try {
       const res = await fetch("/api/songs", {
         method: "POST",
@@ -230,12 +304,12 @@ export default function MuralTab({
           artist: newArtist || "Ministério Local",
           bpm: "",
           level: newLevel,
-          category: newCategory,
+          category: chosenCat,
           keys: [{ minister: min, key: newKey.toUpperCase() || "G" }],
           youtubeUrl: newYoutube,
           cifraUrl: newCifra,
           x: (frame?.left ?? 8) + 16,
-          y: 54 + catCount * 245,
+          y: 54 + catCount * 235,
         }),
       });
       const data = await res.json();
@@ -282,6 +356,51 @@ export default function MuralTab({
     }
   }
 
+  async function handleCreateCategory(e: React.FormEvent) {
+    e.preventDefault();
+    if (!catName.trim()) return;
+    setSavingCat(true);
+    try {
+      const res = await fetch("/api/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: catName.trim(), badgeClass: catBadge }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "Erro ao cadastrar categoria.");
+        return;
+      }
+      setCatName("");
+      await onUpdated();
+      onToast("Categoria cadastrada no mural!");
+    } catch {
+      onToast("Erro de conexão.");
+    } finally {
+      setSavingCat(false);
+    }
+  }
+
+  async function handleDeleteCategory(cat: CategoryItem) {
+    setSavingCat(true);
+    try {
+      const res = await fetch(`/api/categories/${cat.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "Não foi possível remover a categoria.");
+        return;
+      }
+      await onUpdated();
+      onToast(`Categoria "${cat.name}" removida.`);
+    } catch {
+      onToast("Erro de conexão.");
+    } finally {
+      setSavingCat(false);
+    }
+  }
+
   return (
     <div className="flex flex-col border border-[var(--border)] rounded-2xl overflow-hidden bg-[var(--card)]">
       {/* Toolbar */}
@@ -305,9 +424,9 @@ export default function MuralTab({
             className="px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs"
           >
             <option value="all">Todas as categorias</option>
-            {SONG_CATEGORIES.map((cat) => (
-              <option key={cat} value={cat}>
-                Categoria: {cat}
+            {categories.map((cat) => (
+              <option key={cat.id} value={cat.name}>
+                Categoria: {cat.name}
               </option>
             ))}
           </select>
@@ -338,7 +457,15 @@ export default function MuralTab({
         </div>
 
         {canEdit && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCatModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:opacity-85 text-xs font-medium"
+            >
+              <FolderPlus className="w-3.5 h-3.5" />
+              Categorias
+            </button>
             <button
               type="button"
               onClick={autoArrange}
@@ -350,6 +477,7 @@ export default function MuralTab({
             <button
               type="button"
               onClick={() => {
+                setNewCategory(categories[0]?.name || "Adoração");
                 setNewMinister(ministers[0]?.name || "");
                 setShowNewModal(true);
               }}
@@ -362,30 +490,35 @@ export default function MuralTab({
         )}
       </div>
 
-      {/* Canvas Viewport */}
-      <div className="relative min-h-[660px] overflow-auto figma-canvas-bg p-6">
+      {/* Canvas Viewport with Hand Panning */}
+      <div
+        ref={viewportRef}
+        onPointerDown={handleViewportPointerDown}
+        onPointerMove={handleViewportPointerMove}
+        onPointerUp={handleViewportPointerUp}
+        onPointerCancel={handleViewportPointerUp}
+        className={`relative min-h-[660px] overflow-auto figma-canvas-bg p-6 select-none ${
+          isPanning ? "cursor-grabbing" : "cursor-grab"
+        }`}
+      >
         <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--muted)] mb-4 shadow-sm">
-          <span>
-            {canEdit
-              ? "Arraste qualquer card pelo mural • Posição salva automaticamente"
-              : "Visualização do mural de repertório"}
-          </span>
+          <span>Arraste o fundo para navegar pelo mural</span>
           {canEdit && (
             <>
               <span>•</span>
-              <span>Clique no nível ou em &quot;+ Tom&quot; para editar</span>
+              <span>Arraste cards entre categorias ou clique no nível / &quot;+ Tom&quot;</span>
             </>
           )}
         </div>
 
         <div
-          className="relative w-[1890px] h-[760px] origin-top-left transition-transform duration-150"
-          style={{ transform: `scale(${zoom})` }}
+          className="relative h-[760px] origin-top-left transition-transform duration-150"
+          style={{ width: `${stageWidth}px`, transform: `scale(${zoom})` }}
         >
-          {/* FigJam Category Section Frames */}
-          {CATEGORY_FRAMES.map((frame) => (
+          {/* FigJam Dynamic Category Frames */}
+          {frames.map((frame) => (
             <div
-              key={frame.name}
+              key={frame.id}
               style={{ left: `${frame.left}px` }}
               className="absolute top-2 w-[355px] h-[730px] rounded-2xl border-2 border-dashed border-[var(--border)] bg-[var(--card)]/30 p-3 pointer-events-none"
             >
@@ -406,11 +539,11 @@ export default function MuralTab({
             return (
               <div
                 key={sg.id}
-                onPointerDown={(e) => handlePointerDown(e, sg)}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
+                onPointerDown={(e) => handleCardPointerDown(e, sg)}
+                onPointerMove={handleCardPointerMove}
+                onPointerUp={handleCardPointerUp}
                 style={{ left: `${left}px`, top: `${top}px`, width: "320px" }}
-                className={`absolute select-none touch-none bg-[var(--card)] border rounded-2xl p-4 shadow-md transition-shadow ${
+                className={`mural-card absolute select-none touch-none bg-[var(--card)] border rounded-2xl p-4 shadow-md transition-shadow ${
                   canEdit ? "cursor-grab active:cursor-grabbing" : ""
                 } ${
                   isDragging
@@ -529,9 +662,10 @@ export default function MuralTab({
           <button
             type="button"
             onClick={() =>
-              setZoom((z) => Math.max(0.6, +(z - 0.1).toFixed(1)))
+              setZoom((z) => Math.max(0.4, +(z - 0.1).toFixed(1)))
             }
             className="w-8 h-8 rounded-lg hover:bg-[var(--surface)] flex items-center justify-center"
+            title="Diminuir zoom"
           >
             <ZoomOut className="w-4 h-4" />
           </button>
@@ -544,6 +678,7 @@ export default function MuralTab({
               setZoom((z) => Math.min(1.4, +(z + 0.1).toFixed(1)))
             }
             className="w-8 h-8 rounded-lg hover:bg-[var(--surface)] flex items-center justify-center"
+            title="Aumentar zoom"
           >
             <ZoomIn className="w-4 h-4" />
           </button>
@@ -552,10 +687,95 @@ export default function MuralTab({
             onClick={() => setZoom(1)}
             className="px-2.5 h-8 rounded-lg hover:bg-[var(--surface)] text-xs font-medium border-l border-[var(--border)]"
           >
-            Reset
+            100%
           </button>
         </div>
       </div>
+
+      {/* Modal: Gerenciar Categorias */}
+      {showCatModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 w-full max-w-md space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold">Categorias do Mural</h3>
+              <button
+                type="button"
+                onClick={() => setShowCatModal(false)}
+                className="p-1 text-[var(--muted)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateCategory} className="space-y-3">
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2">
+                  <label className="block text-xs font-medium mb-1">
+                    Nova categoria
+                  </label>
+                  <input
+                    required
+                    value={catName}
+                    onChange={(e) => setCatName(e.target.value)}
+                    placeholder="Ex: Congregacional, Infantil..."
+                    className="w-full px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Cor</label>
+                  <select
+                    value={catBadge}
+                    onChange={(e) => setCatBadge(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs"
+                  >
+                    {BADGE_PALETTE.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={savingCat}
+                className="w-full py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold disabled:opacity-60"
+              >
+                {savingCat ? "Salvando..." : "+ Adicionar Categoria"}
+              </button>
+            </form>
+
+            <div className="pt-3 border-t border-[var(--border)] space-y-2 max-h-56 overflow-y-auto">
+              <div className="text-xs font-semibold text-[var(--muted)]">
+                Categorias cadastradas ({categories.length})
+              </div>
+              {categories.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)]"
+                >
+                  <span
+                    className={`${c.badgeClass} px-2.5 py-0.5 rounded-md text-xs font-semibold`}
+                  >
+                    {c.name}
+                  </span>
+                  {categories.length > 1 && (
+                    <button
+                      type="button"
+                      disabled={savingCat}
+                      onClick={() => handleDeleteCategory(c)}
+                      className="p-1 text-rose-500 hover:bg-rose-500/10 rounded-md"
+                      title="Remover categoria"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal: Nova Música */}
       {showNewModal && (
@@ -604,14 +824,12 @@ export default function MuralTab({
                 </label>
                 <select
                   value={newCategory}
-                  onChange={(e) =>
-                    setNewCategory(e.target.value as SongCategory)
-                  }
+                  onChange={(e) => setNewCategory(e.target.value)}
                   className="w-full px-2.5 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs"
                 >
-                  {SONG_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.name}>
+                      {cat.name}
                     </option>
                   ))}
                 </select>

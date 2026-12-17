@@ -8,6 +8,7 @@ import {
   type AccessLevel,
   type AuthProvider,
   type AvailabilityEntry,
+  type CategoryItem,
   type PublicUser,
   type SongItem,
   type SongLevel,
@@ -105,7 +106,32 @@ async function initSchemaAndSeed(client: Client) {
       youtube_url TEXT NOT NULL DEFAULT '',
       cifra_url TEXT NOT NULL DEFAULT ''
     );
+
+    CREATE TABLE IF NOT EXISTS categories (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      badge_class TEXT NOT NULL DEFAULT 'badge-info',
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
   `);
+
+  // Seed default categories if table is empty (works on existing Turso DBs too)
+  const catCountRes = await client.execute("SELECT COUNT(*) as cnt FROM categories");
+  if (Number(catCountRes.rows[0]?.cnt ?? 0) === 0) {
+    const defaultCats: Array<[string, string, string, number]> = [
+      ["cat_adoracao", "Adoração", "badge-success", 1],
+      ["cat_celebracao", "Celebração", "badge-info", 2],
+      ["cat_worship", "Worship", "badge-purple", 3],
+      ["cat_groove", "Groove", "badge-warning", 4],
+      ["cat_pentecostal", "Pentecostal", "badge-danger", 5],
+    ];
+    for (const c of defaultCats) {
+      await client.execute({
+        sql: "INSERT OR IGNORE INTO categories (id, name, badge_class, sort_order) VALUES (?, ?, ?, ?)",
+        args: [c[0], c[1], c[2], c[3]],
+      });
+    }
+  }
 
   // Safe migration for existing databases (e.g. Turso)
   try {
@@ -406,5 +432,18 @@ export async function listSongs(): Promise<SongItem[]> {
     keys: JSON.parse(String(r.keys_json || "[]")),
     youtubeUrl: String(r.youtube_url || ""),
     cifraUrl: String(r.cifra_url || ""),
+  }));
+}
+
+export async function listCategories(): Promise<CategoryItem[]> {
+  const db = await getDb();
+  const res = await db.execute(
+    "SELECT id, name, badge_class, sort_order FROM categories ORDER BY sort_order ASC, name ASC"
+  );
+  return res.rows.map((r) => ({
+    id: String(r.id),
+    name: String(r.name),
+    badgeClass: String(r.badge_class || "badge-info"),
+    sortOrder: Number(r.sort_order || 0),
   }));
 }

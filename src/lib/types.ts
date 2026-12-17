@@ -11,7 +11,14 @@ export const SONG_CATEGORIES = [
   "Pentecostal",
 ] as const;
 
-export type SongCategory = (typeof SONG_CATEGORIES)[number];
+export type SongCategory = string;
+
+export interface CategoryItem {
+  id: string;
+  name: string;
+  badgeClass: string;
+  sortOrder: number;
+}
 
 export const ROLES_ORDER = [
   "Ministro",

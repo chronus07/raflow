@@ -4,6 +4,7 @@ import React, { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import type {
   AvailabilityEntry,
+  CategoryItem,
   PublicUser,
   SongItem,
   WeekSchedule,
@@ -29,6 +30,7 @@ interface PortalAppProps {
   initialMonthId: string;
   initialWeeks: WeekSchedule[];
   initialSongs: SongItem[];
+  initialCategories: CategoryItem[];
   initialMembers: PublicUser[];
   initialPendingUsers: PublicUser[];
   initialBlockedUsers: PublicUser[];
@@ -40,6 +42,7 @@ export default function PortalApp({
   initialMonthId,
   initialWeeks,
   initialSongs,
+  initialCategories,
   initialMembers,
   initialPendingUsers,
   initialBlockedUsers,
@@ -51,6 +54,7 @@ export default function PortalApp({
   const [loadingMonth, setLoadingMonth] = useState(false);
   const [weeks, setWeeks] = useState<WeekSchedule[]>(initialWeeks);
   const [songs, setSongs] = useState<SongItem[]>(initialSongs);
+  const [categories, setCategories] = useState<CategoryItem[]>(initialCategories);
   const [members, setMembers] = useState<PublicUser[]>(initialMembers);
   const [pendingUsers, setPendingUsers] =
     useState<PublicUser[]>(initialPendingUsers);
@@ -90,6 +94,7 @@ export default function PortalApp({
       setMonthId(data.monthId || m);
       setWeeks(data.weeks);
       setSongs(data.songs);
+      if (data.categories) setCategories(data.categories);
       setMembers(data.members);
       setPendingUsers(data.pendingUsers);
       setBlockedUsers(data.blockedUsers);
@@ -280,8 +285,9 @@ export default function PortalApp({
           <MuralTab
             user={user}
             songs={songs}
+            categories={categories}
             members={members}
-            onUpdated={refreshPortal}
+            onUpdated={() => refreshPortal()}
             onToast={showToast}
           />
         )}

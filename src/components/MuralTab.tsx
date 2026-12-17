@@ -12,6 +12,8 @@ import {
   ExternalLink,
   FolderPlus,
   Grid,
+  LayoutGrid,
+  List,
   Plus,
   Trash2,
   X,
@@ -54,6 +56,7 @@ export default function MuralTab({
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [levelFilter, setLevelFilter] = useState("all");
   const [ministerFilter, setMinisterFilter] = useState("all");
+  const [viewMode, setViewMode] = useState<"mural" | "list">("mural");
   const [zoom, setZoom] = useState(1);
 
   // Canvas panning ("mãozinha")
@@ -456,42 +459,206 @@ export default function MuralTab({
           </select>
         </div>
 
-        {canEdit && (
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-1">
             <button
               type="button"
-              onClick={() => setShowCatModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:opacity-85 text-xs font-medium"
+              onClick={() => setViewMode("mural")}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                viewMode === "mural"
+                  ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                  : "text-[var(--muted)]"
+              }`}
             >
-              <FolderPlus className="w-3.5 h-3.5" />
-              Categorias
+              <LayoutGrid className="w-3.5 h-3.5" />
+              Mural
             </button>
             <button
               type="button"
-              onClick={autoArrange}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:opacity-85 text-xs font-medium"
+              onClick={() => setViewMode("list")}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                viewMode === "list"
+                  ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                  : "text-[var(--muted)]"
+              }`}
             >
-              <Grid className="w-3.5 h-3.5" />
-              Organizar Grade
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setNewCategory(categories[0]?.name || "Adoração");
-                setNewMinister(ministers[0]?.name || "");
-                setShowNewModal(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Nova Música
+              <List className="w-3.5 h-3.5" />
+              Lista
             </button>
           </div>
-        )}
+
+          {canEdit && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowCatModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:opacity-85 text-xs font-medium"
+              >
+                <FolderPlus className="w-3.5 h-3.5" />
+                Categorias
+              </button>
+              {viewMode === "mural" && (
+                <button
+                  type="button"
+                  onClick={autoArrange}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:opacity-85 text-xs font-medium"
+                >
+                  <Grid className="w-3.5 h-3.5" />
+                  Organizar Grade
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setNewCategory(categories[0]?.name || "Adoração");
+                  setNewMinister(ministers[0]?.name || "");
+                  setShowNewModal(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Nova Música
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
-      {/* Canvas Viewport with Hand Panning */}
-      <div
+      {viewMode === "list" ? (
+        <div className="p-4 sm:p-6 space-y-6 bg-[var(--bg)]/40">
+          {filteredSongs.length === 0 ? (
+            <div className="p-8 text-center rounded-2xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--muted)]">
+              Nenhuma música encontrada com os filtros atuais.
+            </div>
+          ) : (
+            categories.map((cat) => {
+              const catSongs = filteredSongs.filter(
+                (sg) =>
+                  sg.category === cat.name ||
+                  (!categories.some((c) => c.name === sg.category) &&
+                    cat.id === categories[0]?.id)
+              );
+              if (catSongs.length === 0) return null;
+
+              return (
+                <div key={cat.id} className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`${cat.badgeClass} px-3 py-1 rounded-lg text-xs font-bold`}
+                    >
+                      {cat.name}
+                    </span>
+                    <span className="text-xs text-[var(--muted)]">
+                      {catSongs.length} música(s)
+                    </span>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {catSongs.map((sg) => (
+                      <div
+                        key={sg.id}
+                        className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-base font-bold">
+                              {sg.title}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={!canEdit}
+                              onClick={() => cycleCategory(sg)}
+                              className={`${categoryBadgeClass(
+                                sg.category
+                              )} px-2 py-0.5 rounded-full text-xs font-medium`}
+                            >
+                              {sg.category || "Adoração"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!canEdit}
+                              onClick={() => cycleLevel(sg)}
+                              className={`${levelBadgeClass(
+                                sg.level
+                              )} px-2 py-0.5 rounded-full text-xs font-semibold`}
+                            >
+                              {sg.level}
+                            </button>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--muted)]">
+                            <span>{sg.artist}</span>
+                            {sg.youtubeUrl && (
+                              <a
+                                href={sg.youtubeUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[var(--primary)] hover:underline"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                Referência
+                              </a>
+                            )}
+                            {sg.cifraUrl && (
+                              <a
+                                href={sg.cifraUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[var(--primary)] hover:underline"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                Cifra
+                              </a>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {sg.keys.map((k) => (
+                            <div
+                              key={k.minister}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs"
+                            >
+                              <span className="font-medium">{k.minister}</span>
+                              <span className="badge-info px-1.5 py-0.5 rounded font-bold">
+                                {k.key}
+                              </span>
+                            </div>
+                          ))}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setKeyMinister(ministers[0]?.name || "");
+                                setKeyValue("G");
+                                setKeyModalSong(sg);
+                              }}
+                              className="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--primary)] text-xs font-semibold"
+                            >
+                              + Tom
+                            </button>
+                          )}
+                          {isLeader && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSong(sg)}
+                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10"
+                              title="Remover música"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      ) : (
+        /* Canvas Viewport with Hand Panning */
+        <div
         ref={viewportRef}
         onPointerDown={handleViewportPointerDown}
         onPointerMove={handleViewportPointerMove}
@@ -691,6 +858,7 @@ export default function MuralTab({
           </button>
         </div>
       </div>
+      )}
 
       {/* Modal: Gerenciar Categorias */}
       {showCatModal && (

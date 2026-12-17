@@ -130,7 +130,7 @@ export default function AccessTab({
         ) : (
           <div className="space-y-3">
             {pendingUsers.map((p) => {
-              const chosenLevel = approveRoles[p.id] || "Músico";
+              const chosenLevel = approveRoles[p.id] || "Membro";
               return (
                 <div
                   key={p.id}
@@ -162,10 +162,8 @@ export default function AccessTab({
                       }
                       className="px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs"
                     >
-                      <option value="Músico">Músico / Vocal</option>
-                      <option value="Ministro">Ministro</option>
-                      <option value="Som / Mídia">Som / Mídia</option>
-                      <option value="Líder">Líder (Admin)</option>
+                      <option value="Membro">Membro</option>
+                      <option value="Líder">Líder</option>
                     </select>
                     <button
                       type="button"
@@ -261,9 +259,7 @@ export default function AccessTab({
                     className="px-2 py-1 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs"
                   >
                     <option value="Líder">Líder</option>
-                    <option value="Ministro">Ministro</option>
-                    <option value="Músico">Músico</option>
-                    <option value="Som / Mídia">Som / Mídia</option>
+                    <option value="Membro">Membro</option>
                   </select>
                 </td>
                 <td className="py-3 pr-4">

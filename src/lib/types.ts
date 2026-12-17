@@ -1,4 +1,4 @@
-export type AccessLevel = "Líder" | "Ministro" | "Músico" | "Som / Mídia";
+export type AccessLevel = "Líder" | "Membro";
 export type UserStatus = "PENDING" | "ACTIVE" | "BLOCKED";
 export type AuthProvider = "email" | "google";
 export type SongLevel = "Dominada" | "Em Ensaio" | "Nova";

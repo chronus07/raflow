@@ -33,9 +33,7 @@ export async function PATCH(
       );
     }
 
-    const accessLevel = ["Líder", "Ministro", "Músico", "Som / Mídia"].includes(
-      body.accessLevel
-    )
+    const accessLevel = ["Líder", "Membro"].includes(body.accessLevel)
       ? body.accessLevel
       : String(existing.access_level);
 

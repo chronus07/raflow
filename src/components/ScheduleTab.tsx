@@ -699,7 +699,6 @@ export default function ScheduleTab({
                           (m) =>
                             m.status === "ACTIVE" &&
                             (m.roles.includes("Ministro") ||
-                              m.accessLevel === "Ministro" ||
                               m.accessLevel === "Líder")
                         )
                         .map((m) => m.name),

@@ -113,10 +113,7 @@ export default function MuralTab({
   const canEdit = isLeader;
 
   const ministers = members.filter(
-    (m) =>
-      m.roles.includes("Ministro") ||
-      m.accessLevel === "Ministro" ||
-      m.accessLevel === "Líder"
+    (m) => m.roles.includes("Ministro") || m.accessLevel === "Líder"
   );
 
   const frames = categories.map((c, idx) => ({

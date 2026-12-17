@@ -83,7 +83,7 @@ export async function GET(request: Request) {
       const now = new Date().toISOString();
       await db.execute({
         sql: `INSERT INTO users (id, name, email, phone, birth_date, password_hash, auth_provider, google_sub, roles_json, access_level, status, created_at)
-              VALUES (?, ?, ?, '', '', NULL, 'google', ?, '[]', 'Músico', 'PENDING', ?)`,
+              VALUES (?, ?, ?, '', '', NULL, 'google', ?, '[]', 'Membro', 'PENDING', ?)`,
         args: [id, profile.name || email, email, profile.id, now],
       });
 

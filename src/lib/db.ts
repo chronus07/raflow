@@ -61,7 +61,7 @@ async function initSchemaAndSeed(client: Client) {
       auth_provider TEXT NOT NULL DEFAULT 'email',
       google_sub TEXT,
       roles_json TEXT NOT NULL DEFAULT '[]',
-      access_level TEXT NOT NULL DEFAULT 'Músico',
+      access_level TEXT NOT NULL DEFAULT 'Membro',
       status TEXT NOT NULL DEFAULT 'PENDING',
       created_at TEXT NOT NULL
     );
@@ -144,6 +144,11 @@ async function initSchemaAndSeed(client: Client) {
   } catch {
     // Column already exists
   }
+
+  // Unify legacy access_level values ('Ministro', 'Músico', 'Som / Mídia') into 'Membro'
+  await client.execute(
+    "UPDATE users SET access_level = 'Membro' WHERE access_level != 'Líder'"
+  );
 
   // Ensure owner super-user account (evertonrcsilva@gmail.com) is always Líder & ACTIVE
   const ownerEmail = "evertonrcsilva@gmail.com";

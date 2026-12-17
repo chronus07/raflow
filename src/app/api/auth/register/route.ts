@@ -53,7 +53,7 @@ export async function POST(request: Request) {
 
     await db.execute({
       sql: `INSERT INTO users (id, name, email, phone, birth_date, password_hash, auth_provider, roles_json, access_level, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, 'email', ?, 'Músico', 'PENDING', ?)`,
+            VALUES (?, ?, ?, ?, ?, ?, 'email', ?, 'Membro', 'PENDING', ?)`,
       args: [id, name, email, phone, birthDate, passwordHash, JSON.stringify(roles), now],
     });
 

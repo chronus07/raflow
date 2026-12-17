@@ -76,3 +76,73 @@ body {
   .badge-info { color: #818cf8; }
   .badge-purple { color: #c084fc; }
 }
+
+/* Global tactile hover & press feedback for all clickable controls */
+button:not(:disabled),
+a[href],
+select:not(:disabled),
+input[type="checkbox"]:not(:disabled),
+[role="button"] {
+  cursor: pointer;
+}
+
+button:disabled,
+select:disabled,
+input:disabled {
+  cursor: not-allowed;
+}
+
+button:not(:disabled),
+a[href] {
+  transition:
+    transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1),
+    filter 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    opacity 0.15s ease;
+}
+
+button:not(:disabled):hover,
+a[href]:hover {
+  transform: translateY(-1px);
+  filter: brightness(0.93);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+
+button[class*="border"]:not(:disabled):hover,
+a[href][class*="border"]:hover,
+select:not(:disabled):hover {
+  border-color: color-mix(in srgb, var(--primary) 65%, var(--border));
+}
+
+select:not(:disabled):hover {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 14%, transparent);
+}
+
+button:not(:disabled):active,
+a[href]:active {
+  transform: scale(0.96) translateY(0);
+  filter: brightness(0.87);
+  box-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  button:not(:disabled):hover,
+  a[href]:hover {
+    filter: brightness(1.14);
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--primary) 28%, transparent);
+  }
+
+  button:not(:disabled):active,
+  a[href]:active {
+    filter: brightness(0.94);
+  }
+}
+
+button:focus-visible,
+a[href]:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}

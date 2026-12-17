@@ -299,7 +299,7 @@ export default function ScheduleTab({
                   </div>
                   <div className="text-sm font-semibold">{w.title}</div>
                   <div className="text-xs text-[var(--muted)] mt-1">
-                    Ensaio: {w.rehearsalDate} • Ministro:{" "}
+                    Ensaio: {w.rehearsalDate} • Ministro Principal:{" "}
                     {w.ministerName || "A definir"}
                   </div>
                 </button>

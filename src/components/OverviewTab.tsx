@@ -363,7 +363,7 @@ export default function OverviewTab({
                         Repertório do Dia ({w.serviceDate})
                       </div>
                       <div className="text-xs text-[var(--muted)]">
-                        Ministro:{" "}
+                        Ministro Principal:{" "}
                         <strong className="text-[var(--fg)]">
                           {w.ministerName || "A definir"}
                         </strong>

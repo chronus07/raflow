@@ -22,6 +22,21 @@ interface UnavailabilityTabProps {
   onToast: (msg: string) => void;
 }
 
+function fullDayLabel(dateStr: string, fallback: string): string {
+  const abbr = (dateStr.split(" ")[0] || fallback).toLowerCase();
+  const map: Record<string, string> = {
+    dom: "Domingo",
+    seg: "Segunda",
+    ter: "Terça",
+    qua: "Quarta",
+    qui: "Quinta",
+    sex: "Sexta",
+    sáb: "Sábado",
+    sab: "Sábado",
+  };
+  return map[abbr] || fallback;
+}
+
 export default function UnavailabilityTab({
   user,
   monthId,
@@ -161,6 +176,48 @@ export default function UnavailabilityTab({
           const draftReason =
             reasonDrafts[w.id] !== undefined ? reasonDrafts[w.id] : st.reason;
           const isSaving = savingWeekId === w.id;
+          const isSameDay =
+            w.rehearsalDate.trim().toLowerCase() ===
+            w.serviceDate.trim().toLowerCase();
+          const rehAbbr = w.rehearsalDate.split(" ")[0] || "Qui";
+          const svcAbbr = w.serviceDate.split(" ")[0] || "Dom";
+          const rehFull = fullDayLabel(w.rehearsalDate, "Quinta");
+          const svcFull = fullDayLabel(w.serviceDate, "Domingo");
+
+          const dayCards = isSameDay
+            ? [
+                {
+                  key: "same",
+                  title: `Culto & Ensaio • ${svcAbbr}`,
+                  subtitle: `${w.serviceDate} (Ensaio às ${w.rehearsalTime} • Culto às ${w.serviceTime})`,
+                  ok: st.availableForScale,
+                  onToggle: () =>
+                    saveWeek(
+                      w.id,
+                      !st.availableForScale,
+                      !st.availableForScale,
+                      draftReason
+                    ),
+                },
+              ]
+            : [
+                {
+                  key: "thu",
+                  title: `Ensaio • ${rehAbbr}`,
+                  subtitle: `${w.rehearsalDate} às ${w.rehearsalTime}`,
+                  ok: st.thuOk,
+                  onToggle: () =>
+                    saveWeek(w.id, !st.thuOk, st.sunOk, draftReason),
+                },
+                {
+                  key: "sun",
+                  title: `Culto • ${svcAbbr}`,
+                  subtitle: `${w.serviceDate} às ${w.serviceTime}`,
+                  ok: st.sunOk,
+                  onToggle: () =>
+                    saveWeek(w.id, st.thuOk, !st.sunOk, draftReason),
+                },
+              ];
 
           return (
             <div
@@ -177,7 +234,9 @@ export default function UnavailabilityTab({
                     {w.label} • {w.title}
                   </div>
                   <div className="text-base font-bold mt-0.5">
-                    {w.rehearsalDate} (Qui) → {w.serviceDate} (Dom)
+                    {isSameDay
+                      ? `${w.serviceDate} (Ensaio e Culto no mesmo dia)`
+                      : `${w.rehearsalDate} (Ensaio) → ${w.serviceDate} (Culto)`}
                   </div>
                 </div>
                 <span
@@ -191,25 +250,12 @@ export default function UnavailabilityTab({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {[
-                  {
-                    key: "thu",
-                    title: `Ensaio • ${w.rehearsalDate.split(" ")[0] || "Qui"}`,
-                    subtitle: `${w.rehearsalDate} às ${w.rehearsalTime}`,
-                    ok: st.thuOk,
-                    onToggle: () =>
-                      saveWeek(w.id, !st.thuOk, st.sunOk, draftReason),
-                  },
-                  {
-                    key: "sun",
-                    title: `Culto • ${w.serviceDate.split(" ")[0] || "Dom"}`,
-                    subtitle: `${w.serviceDate} às ${w.serviceTime}`,
-                    ok: st.sunOk,
-                    onToggle: () =>
-                      saveWeek(w.id, st.thuOk, !st.sunOk, draftReason),
-                  },
-                ].map((day) => (
+              <div
+                className={`grid grid-cols-1 ${
+                  isSameDay ? "" : "sm:grid-cols-2"
+                } gap-3`}
+              >
+                {dayCards.map((day) => (
                   <div
                     key={day.key}
                     className={`p-3.5 rounded-xl border flex flex-col justify-between gap-3 ${
@@ -255,9 +301,14 @@ export default function UnavailabilityTab({
               {!st.availableForScale ? (
                 <div className="space-y-2">
                   <div className="p-2.5 rounded-xl badge-danger text-xs">
-                    <strong>Bloqueado nesta semana ({st.conflictLabel}):</strong>{" "}
-                    sem disponibilidade nos dois dias, não entra na escala de
-                    domingo.
+                    <strong>
+                      Bloqueado nesta semana (
+                      {isSameDay ? `${svcFull} indisponível` : st.conflictLabel}
+                      ):
+                    </strong>{" "}
+                    {isSameDay
+                      ? "você marcou que não pode ir neste dia."
+                      : "sem disponibilidade nos dois dias, não entra na escala."}
                   </div>
                   <div className="flex gap-2">
                     <input
@@ -286,8 +337,9 @@ export default function UnavailabilityTab({
                 </div>
               ) : (
                 <div className="p-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs text-[var(--muted)]">
-                  Quinta e domingo livres — você está apto(a) para ser escalado
-                  nesta semana.
+                  {isSameDay
+                    ? `${svcFull} livre — você está apto(a) para ser escalado nesta semana.`
+                    : `${rehFull} e ${svcFull} livres — você está apto(a) para ser escalado nesta semana.`}
                 </div>
               )}
             </div>
@@ -328,6 +380,11 @@ export default function UnavailabilityTab({
                   </td>
                   {weeks.map((w) => {
                     const st = getUserWeek(m.id, w.id);
+                    const sameDay =
+                      w.rehearsalDate.trim().toLowerCase() ===
+                      w.serviceDate.trim().toLowerCase();
+                    const rehAbbr = w.rehearsalDate.split(" ")[0] || "Qui";
+                    const svcAbbr = w.serviceDate.split(" ")[0] || "Dom";
                     return (
                       <td key={w.id} className="py-2.5 px-2">
                         <span
@@ -339,7 +396,11 @@ export default function UnavailabilityTab({
                           title={st.reason || undefined}
                         >
                           {st.availableForScale
-                            ? "Livre (Qui+Dom)"
+                            ? sameDay
+                              ? `Livre (${svcAbbr})`
+                              : `Livre (${rehAbbr}+${svcAbbr})`
+                            : sameDay
+                            ? `Sem ${svcAbbr}`
                             : st.conflictLabel}
                         </span>
                       </td>

@@ -85,7 +85,6 @@ export default function MuralTab({
   const [showNewModal, setShowNewModal] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newArtist, setNewArtist] = useState("");
-  const [newBpm, setNewBpm] = useState("70 BPM • 4/4");
   const [newCategory, setNewCategory] = useState<SongCategory>("Adoração");
   const [newLevel, setNewLevel] = useState<SongLevel>("Nova");
   const [newMinister, setNewMinister] = useState("");
@@ -229,7 +228,7 @@ export default function MuralTab({
         body: JSON.stringify({
           title: newTitle,
           artist: newArtist || "Ministério Local",
-          bpm: newBpm,
+          bpm: "",
           level: newLevel,
           category: newCategory,
           keys: [{ minister: min, key: newKey.toUpperCase() || "G" }],
@@ -425,7 +424,7 @@ export default function MuralTab({
                       {sg.title}
                     </div>
                     <div className="text-xs text-[var(--muted)]">
-                      {sg.artist} • {sg.bpm}
+                      {sg.artist}
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
@@ -587,28 +586,16 @@ export default function MuralTab({
                 className="w-full px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium mb-1">
-                  Artista / Ministério
-                </label>
-                <input
-                  value={newArtist}
-                  onChange={(e) => setNewArtist(e.target.value)}
-                  placeholder="Ex: Fernandinho"
-                  className="w-full px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">
-                  BPM / Compasso
-                </label>
-                <input
-                  value={newBpm}
-                  onChange={(e) => setNewBpm(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">
+                Artista / Ministério
+              </label>
+              <input
+                value={newArtist}
+                onChange={(e) => setNewArtist(e.target.value)}
+                placeholder="Ex: Fernandinho"
+                className="w-full px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm"
+              />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>

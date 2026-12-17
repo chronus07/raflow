@@ -535,7 +535,7 @@ export default function OverviewTab({
                       <div>
                         <div className="text-sm font-bold">{sg.title}</div>
                         <div className="text-xs text-[var(--muted)]">
-                          {sg.artist} • {sg.bpm}
+                          {sg.artist}
                         </div>
                       </div>
                       <span

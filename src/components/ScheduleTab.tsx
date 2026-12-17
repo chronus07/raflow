@@ -488,7 +488,7 @@ export default function ScheduleTab({
                         <div>
                           <div className="text-sm font-semibold">{sg.title}</div>
                           <div className="text-xs text-[var(--muted)]">
-                            {sg.artist} • {sg.bpm}
+                            {sg.artist}
                           </div>
                         </div>
                       </div>

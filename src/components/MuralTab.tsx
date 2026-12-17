@@ -14,6 +14,7 @@ import {
   Grid,
   LayoutGrid,
   List,
+  Pencil,
   Plus,
   Trash2,
   X,
@@ -83,6 +84,7 @@ export default function MuralTab({
 
   // Modals
   const [showNewModal, setShowNewModal] = useState(false);
+  const [editingSong, setEditingSong] = useState<SongItem | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newArtist, setNewArtist] = useState("");
   const [newCategory, setNewCategory] = useState<SongCategory>(
@@ -292,11 +294,56 @@ export default function MuralTab({
     onToast("Cards organizados por categoria!");
   }
 
-  async function handleCreateSong(e: React.FormEvent) {
+  function openCreateSongModal() {
+    setEditingSong(null);
+    setNewTitle("");
+    setNewArtist("");
+    setNewCategory(categories[0]?.name || "Adoração");
+    setNewLevel("Nova");
+    setNewMinister(ministers[0]?.name || "");
+    setNewKey("G");
+    setNewYoutube("");
+    setNewCifra("");
+    setShowNewModal(true);
+  }
+
+  function openEditSongModal(song: SongItem) {
+    setEditingSong(song);
+    setNewTitle(song.title);
+    setNewArtist(song.artist);
+    setNewCategory(song.category || categories[0]?.name || "Adoração");
+    setNewLevel(song.level);
+    setNewYoutube(song.youtubeUrl || "");
+    setNewCifra(song.cifraUrl || "");
+    setShowNewModal(true);
+  }
+
+  async function handleSaveSongModal(e: React.FormEvent) {
     e.preventDefault();
-    const min = newMinister || ministers[0]?.name || "Ana Silva";
     const chosenCat = newCategory || frames[0]?.name || "Adoração";
     const frame = frames.find((f) => f.name === chosenCat) || frames[0];
+
+    if (editingSong) {
+      const catChanged = editingSong.category !== chosenCat;
+      const catCount = songs.filter((s) => s.category === chosenCat).length;
+      await patchSong(editingSong.id, {
+        title: newTitle.trim(),
+        artist: newArtist.trim() || "Ministério Local",
+        level: newLevel,
+        category: chosenCat,
+        youtubeUrl: newYoutube.trim(),
+        cifraUrl: newCifra.trim(),
+        ...(catChanged
+          ? { x: (frame?.left ?? 8) + 16, y: 54 + catCount * 235 }
+          : {}),
+      });
+      setShowNewModal(false);
+      setEditingSong(null);
+      onToast(`"${newTitle.trim()}" atualizada!`);
+      return;
+    }
+
+    const min = newMinister || ministers[0]?.name || "Ana Silva";
     const catCount = songs.filter((s) => s.category === chosenCat).length;
     try {
       const res = await fetch("/api/songs", {
@@ -509,11 +556,7 @@ export default function MuralTab({
               )}
               <button
                 type="button"
-                onClick={() => {
-                  setNewCategory(categories[0]?.name || "Adoração");
-                  setNewMinister(ministers[0]?.name || "");
-                  setShowNewModal(true);
-                }}
+                onClick={openCreateSongModal}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -637,6 +680,17 @@ export default function MuralTab({
                               + Tom
                             </button>
                           )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => openEditSongModal(sg)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-medium"
+                              title="Editar música"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              Editar
+                            </button>
+                          )}
                           {isLeader && (
                             <button
                               type="button"
@@ -750,6 +804,16 @@ export default function MuralTab({
                     >
                       {sg.level}
                     </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => openEditSongModal(sg)}
+                        className="p-1 rounded-md text-[var(--muted)] hover:text-[var(--primary)]"
+                        title="Editar música"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     {isLeader && (
                       <button
                         type="button"
@@ -945,18 +1009,25 @@ export default function MuralTab({
         </div>
       )}
 
-      {/* Modal: Nova Música */}
+      {/* Modal: Nova / Editar Música */}
       {showNewModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           <form
-            onSubmit={handleCreateSong}
+            onSubmit={handleSaveSongModal}
             className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 w-full max-w-md space-y-3 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold">Nova Música no Mural</h3>
+              <h3 className="text-base font-bold">
+                {editingSong
+                  ? `Editar — ${editingSong.title}`
+                  : "Nova Música no Mural"}
+              </h3>
               <button
                 type="button"
-                onClick={() => setShowNewModal(false)}
+                onClick={() => {
+                  setShowNewModal(false);
+                  setEditingSong(null);
+                }}
                 className="p-1 text-[var(--muted)]"
               >
                 <X className="w-4 h-4" />
@@ -1015,32 +1086,34 @@ export default function MuralTab({
                 </select>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium mb-1">
-                  Ministro
-                </label>
-                <select
-                  value={newMinister || ministers[0]?.name || ""}
-                  onChange={(e) => setNewMinister(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs"
-                >
-                  {ministers.map((m) => (
-                    <option key={m.id} value={m.name}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
+            {!editingSong && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium mb-1">
+                    Ministro
+                  </label>
+                  <select
+                    value={newMinister || ministers[0]?.name || ""}
+                    onChange={(e) => setNewMinister(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs"
+                  >
+                    {ministers.map((m) => (
+                      <option key={m.id} value={m.name}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Tom</label>
+                  <input
+                    value={newKey}
+                    onChange={(e) => setNewKey(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">Tom</label>
-                <input
-                  value={newKey}
-                  onChange={(e) => setNewKey(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs"
-                />
-              </div>
-            </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium mb-1">
@@ -1069,7 +1142,7 @@ export default function MuralTab({
               type="submit"
               className="w-full py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
             >
-              Adicionar ao Mural
+              {editingSong ? "Salvar Alterações" : "Adicionar ao Mural"}
             </button>
           </form>
         </div>

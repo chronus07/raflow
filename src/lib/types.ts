@@ -3,6 +3,16 @@ export type UserStatus = "PENDING" | "ACTIVE" | "BLOCKED";
 export type AuthProvider = "email" | "google";
 export type SongLevel = "Dominada" | "Em Ensaio" | "Nova";
 
+export const SONG_CATEGORIES = [
+  "Adoração",
+  "Celebração",
+  "Worship",
+  "Groove",
+  "Pentecostal",
+] as const;
+
+export type SongCategory = (typeof SONG_CATEGORIES)[number];
+
 export const ROLES_ORDER = [
   "Ministro",
   "Backing",

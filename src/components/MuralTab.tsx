@@ -1,7 +1,13 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import type { PublicUser, SongItem, SongLevel } from "@/lib/types";
+import {
+  SONG_CATEGORIES,
+  type PublicUser,
+  type SongCategory,
+  type SongItem,
+  type SongLevel,
+} from "@/lib/types";
 import { ExternalLink, Grid, Plus, Trash2, X, ZoomIn, ZoomOut } from "lucide-react";
 
 interface MuralTabProps {
@@ -10,6 +16,38 @@ interface MuralTabProps {
   members: PublicUser[];
   onUpdated: () => Promise<void>;
   onToast: (msg: string) => void;
+}
+
+const CATEGORY_FRAMES: Array<{
+  name: SongCategory;
+  badgeClass: string;
+  left: number;
+}> = [
+  { name: "Adoração", badgeClass: "badge-success", left: 8 },
+  { name: "Celebração", badgeClass: "badge-info", left: 384 },
+  { name: "Worship", badgeClass: "badge-purple", left: 760 },
+  { name: "Groove", badgeClass: "badge-warning", left: 1136 },
+  { name: "Pentecostal", badgeClass: "badge-danger", left: 1512 },
+];
+
+function getCategoryByX(x: number): SongCategory {
+  let closest: SongCategory = "Adoração";
+  let minDist = Infinity;
+  for (const frame of CATEGORY_FRAMES) {
+    const center = frame.left + 177;
+    const cardCenter = x + 160;
+    const dist = Math.abs(cardCenter - center);
+    if (dist < minDist) {
+      minDist = dist;
+      closest = frame.name;
+    }
+  }
+  return closest;
+}
+
+function categoryBadgeClass(cat: string) {
+  const found = CATEGORY_FRAMES.find((f) => f.name === cat);
+  return found ? found.badgeClass : "badge-info";
 }
 
 function levelBadgeClass(level: string) {
@@ -26,6 +64,7 @@ export default function MuralTab({
   onToast,
 }: MuralTabProps) {
   const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [levelFilter, setLevelFilter] = useState("all");
   const [ministerFilter, setMinisterFilter] = useState("all");
   const [zoom, setZoom] = useState(1);
@@ -47,6 +86,7 @@ export default function MuralTab({
   const [newTitle, setNewTitle] = useState("");
   const [newArtist, setNewArtist] = useState("");
   const [newBpm, setNewBpm] = useState("70 BPM • 4/4");
+  const [newCategory, setNewCategory] = useState<SongCategory>("Adoração");
   const [newLevel, setNewLevel] = useState<SongLevel>("Nova");
   const [newMinister, setNewMinister] = useState("");
   const [newKey, setNewKey] = useState("G");
@@ -69,11 +109,12 @@ export default function MuralTab({
     const matchText =
       sg.title.toLowerCase().includes(search.toLowerCase()) ||
       sg.artist.toLowerCase().includes(search.toLowerCase());
+    const matchCat = categoryFilter === "all" || sg.category === categoryFilter;
     const matchLevel = levelFilter === "all" || sg.level === levelFilter;
     const matchMinister =
       ministerFilter === "all" ||
       sg.keys.some((k) => k.minister === ministerFilter);
-    return matchText && matchLevel && matchMinister;
+    return matchText && matchCat && matchLevel && matchMinister;
   });
 
   async function patchSong(id: string, body: Record<string, unknown>) {
@@ -129,7 +170,8 @@ export default function MuralTab({
     dragRef.current = null;
     setDragPos(null);
     if (curX !== origX || curY !== origY) {
-      await patchSong(id, { x: curX, y: curY });
+      const nextCategory = getCategoryByX(curX);
+      await patchSong(id, { x: curX, y: curY, category: nextCategory });
     }
   }
 
@@ -141,26 +183,45 @@ export default function MuralTab({
     onToast(`"${song.title}" alterada para ${next}`);
   }
 
+  async function cycleCategory(song: SongItem) {
+    if (!canEdit) return;
+    const idx = SONG_CATEGORIES.indexOf(song.category as SongCategory);
+    const next = SONG_CATEGORIES[(idx + 1) % SONG_CATEGORIES.length];
+    const frame = CATEGORY_FRAMES.find((f) => f.name === next);
+    await patchSong(song.id, {
+      category: next,
+      x: frame ? frame.left + 16 : song.x,
+    });
+    onToast(`"${song.title}" movida para ${next}`);
+  }
+
   async function autoArrange() {
     if (!canEdit) return;
-    const cols: Record<SongLevel, number> = { Dominada: 0, "Em Ensaio": 0, Nova: 0 };
+    const rowCounts: Record<string, number> = {};
+    CATEGORY_FRAMES.forEach((f) => (rowCounts[f.name] = 0));
+
     await Promise.all(
       songs.map((sg) => {
-        const colIdx =
-          sg.level === "Dominada" ? 0 : sg.level === "Em Ensaio" ? 1 : 2;
-        const rowIdx = cols[sg.level]++;
+        const validCat = CATEGORY_FRAMES.some((f) => f.name === sg.category)
+          ? (sg.category as SongCategory)
+          : "Adoração";
+        const frame = CATEGORY_FRAMES.find((f) => f.name === validCat)!;
+        const rowIdx = rowCounts[validCat]++;
         return patchSong(sg.id, {
-          x: 18 + colIdx * 376,
+          category: validCat,
+          x: frame.left + 16,
           y: 54 + rowIdx * 245,
         });
       })
     );
-    onToast("Cards organizados por nível!");
+    onToast("Cards organizados por categoria!");
   }
 
   async function handleCreateSong(e: React.FormEvent) {
     e.preventDefault();
     const min = newMinister || ministers[0]?.name || "Ana Silva";
+    const frame = CATEGORY_FRAMES.find((f) => f.name === newCategory);
+    const catCount = songs.filter((s) => s.category === newCategory).length;
     try {
       const res = await fetch("/api/songs", {
         method: "POST",
@@ -170,11 +231,12 @@ export default function MuralTab({
           artist: newArtist || "Ministério Local",
           bpm: newBpm,
           level: newLevel,
+          category: newCategory,
           keys: [{ minister: min, key: newKey.toUpperCase() || "G" }],
           youtubeUrl: newYoutube,
           cifraUrl: newCifra,
-          x: newLevel === "Dominada" ? 18 : newLevel === "Em Ensaio" ? 394 : 770,
-          y: 110,
+          x: (frame?.left ?? 8) + 16,
+          y: 54 + catCount * 245,
         }),
       });
       const data = await res.json();
@@ -237,6 +299,19 @@ export default function MuralTab({
             placeholder="Buscar música ou artista..."
             className="px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs w-48"
           />
+
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs"
+          >
+            <option value="all">Todas as categorias</option>
+            {SONG_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                Categoria: {cat}
+              </option>
+            ))}
+          </select>
 
           <select
             value={levelFilter}
@@ -305,27 +380,23 @@ export default function MuralTab({
         </div>
 
         <div
-          className="relative w-[1140px] h-[720px] origin-top-left transition-transform duration-150"
+          className="relative w-[1890px] h-[760px] origin-top-left transition-transform duration-150"
           style={{ transform: `scale(${zoom})` }}
         >
-          {/* FigJam Section Frames */}
-          <div className="absolute left-2 top-2 w-[355px] h-[690px] rounded-2xl border-2 border-dashed border-[var(--border)] bg-[var(--card)]/30 p-3 pointer-events-none">
-            <div className="inline-flex items-center px-2.5 py-1 rounded-md badge-success text-xs font-semibold">
-              Adoração & Entrega
+          {/* FigJam Category Section Frames */}
+          {CATEGORY_FRAMES.map((frame) => (
+            <div
+              key={frame.name}
+              style={{ left: `${frame.left}px` }}
+              className="absolute top-2 w-[355px] h-[730px] rounded-2xl border-2 border-dashed border-[var(--border)] bg-[var(--card)]/30 p-3 pointer-events-none"
+            >
+              <div
+                className={`inline-flex items-center px-2.5 py-1 rounded-md ${frame.badgeClass} text-xs font-semibold`}
+              >
+                {frame.name}
+              </div>
             </div>
-          </div>
-
-          <div className="absolute left-[378px] top-2 w-[355px] h-[690px] rounded-2xl border-2 border-dashed border-[var(--border)] bg-[var(--card)]/30 p-3 pointer-events-none">
-            <div className="inline-flex items-center px-2.5 py-1 rounded-md badge-info text-xs font-semibold">
-              Celebração & Abertura
-            </div>
-          </div>
-
-          <div className="absolute left-[754px] top-2 w-[355px] h-[690px] rounded-2xl border-2 border-dashed border-[var(--border)] bg-[var(--card)]/30 p-3 pointer-events-none">
-            <div className="inline-flex items-center px-2.5 py-1 rounded-md badge-warning text-xs font-semibold">
-              Novas / Em Ensaio
-            </div>
-          </div>
+          ))}
 
           {/* Song Cards */}
           {filteredSongs.map((sg) => {
@@ -361,11 +432,22 @@ export default function MuralTab({
                     <button
                       type="button"
                       disabled={!canEdit}
+                      onClick={() => cycleCategory(sg)}
+                      title={canEdit ? "Clique para alterar categoria" : undefined}
+                      className={`${categoryBadgeClass(
+                        sg.category
+                      )} px-2 py-1 rounded-full text-xs font-medium`}
+                    >
+                      {sg.category || "Adoração"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canEdit}
                       onClick={() => cycleLevel(sg)}
                       title={canEdit ? "Clique para alternar nível" : undefined}
                       className={`${levelBadgeClass(
                         sg.level
-                      )} px-2.5 py-1 rounded-full text-xs font-semibold`}
+                      )} px-2 py-1 rounded-full text-xs font-semibold`}
                     >
                       {sg.level}
                     </button>
@@ -528,7 +610,25 @@ export default function MuralTab({
                 />
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  Categoria
+                </label>
+                <select
+                  value={newCategory}
+                  onChange={(e) =>
+                    setNewCategory(e.target.value as SongCategory)
+                  }
+                  className="w-full px-2.5 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs"
+                >
+                  {SONG_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Nível</label>
                 <select
@@ -541,6 +641,8 @@ export default function MuralTab({
                   <option value="Nova">Nova</option>
                 </select>
               </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium mb-1">
                   Ministro

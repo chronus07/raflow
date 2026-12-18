@@ -50,8 +50,8 @@ export async function POST(request: Request) {
     };
 
     await db.execute({
-      sql: `INSERT INTO weeks (id, month_id, label, title, rehearsal_date, rehearsal_time, service_date, service_time, minister_name, roster_json, guests_json, setlist_json, sort_order)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, '[]', '[]', ?)`,
+      sql: `INSERT INTO weeks (id, month_id, label, title, rehearsal_date, rehearsal_time, service_date, service_time, minister_name, roster_json, guests_json, moises_url, setlist_json, sort_order)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, '[]', '', '[]', ?)`,
       args: [
         id,
         monthId,

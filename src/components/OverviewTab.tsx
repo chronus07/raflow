@@ -13,7 +13,7 @@ import {
   type WeekSchedule,
 } from "@/lib/types";
 import MonthSwitcher from "./MonthSwitcher";
-import { Copy, Share2, X } from "lucide-react";
+import { Copy, ExternalLink, ListMusic, Share2, X } from "lucide-react";
 
 interface OverviewTabProps {
   user: PublicUser;
@@ -144,6 +144,9 @@ export default function OverviewTab({
         .filter(Boolean)
         .join(", ");
       lines.push(`Músicas: ${mus || "A definir"}`);
+      if (w.moisesUrl) {
+        lines.push(`Playlist Moises: ${w.moisesUrl}`);
+      }
       lines.push("");
     });
     return lines.join("\n");
@@ -410,15 +413,29 @@ export default function OverviewTab({
 
                   {/* Repertório do Dia */}
                   <div className="lg:col-span-6 space-y-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
                         Repertório do Dia ({w.serviceDate})
                       </div>
-                      <div className="text-xs text-[var(--muted)]">
-                        Ministro Principal:{" "}
-                        <strong className="text-[var(--fg)]">
-                          {w.ministerName || "A definir"}
-                        </strong>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {w.moisesUrl && (
+                          <a
+                            href={w.moisesUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold hover:opacity-90"
+                          >
+                            <ListMusic className="w-3.5 h-3.5" />
+                            Playlist Moises
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                        <div className="text-xs text-[var(--muted)]">
+                          Ministro Principal:{" "}
+                          <strong className="text-[var(--fg)]">
+                            {w.ministerName || "A definir"}
+                          </strong>
+                        </div>
                       </div>
                     </div>
 

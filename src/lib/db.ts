@@ -80,6 +80,7 @@ async function initSchemaAndSeed(client: Client) {
       minister_name TEXT NOT NULL DEFAULT '',
       roster_json TEXT NOT NULL DEFAULT '{}',
       guests_json TEXT NOT NULL DEFAULT '[]',
+      moises_url TEXT NOT NULL DEFAULT '',
       setlist_json TEXT NOT NULL DEFAULT '[]',
       sort_order INTEGER NOT NULL DEFAULT 0
     );
@@ -150,6 +151,12 @@ async function initSchemaAndSeed(client: Client) {
 
   try {
     await client.execute("ALTER TABLE weeks ADD COLUMN guests_json TEXT NOT NULL DEFAULT '[]'");
+  } catch {
+    // Column already exists
+  }
+
+  try {
+    await client.execute("ALTER TABLE weeks ADD COLUMN moises_url TEXT NOT NULL DEFAULT ''");
   } catch {
     // Column already exists
   }
@@ -385,6 +392,7 @@ export async function listWeeks(monthId?: string): Promise<WeekSchedule[]> {
     ministerName: String(r.minister_name || ""),
     roster: normalizeRoster(JSON.parse(String(r.roster_json || "{}"))),
     guests: normalizeGuests(JSON.parse(String(r.guests_json || "[]"))),
+    moisesUrl: String(r.moises_url || ""),
     setlist: normalizeSetlist(
       JSON.parse(String(r.setlist_json || "[]")),
       String(r.minister_name || "")

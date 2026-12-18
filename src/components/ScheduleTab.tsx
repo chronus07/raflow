@@ -17,7 +17,16 @@ import {
   type WeekSchedule,
 } from "@/lib/types";
 import MonthSwitcher from "./MonthSwitcher";
-import { CalendarDays, Pencil, Plus, Trash2, UserPlus, X } from "lucide-react";
+import {
+  CalendarDays,
+  ExternalLink,
+  ListMusic,
+  Pencil,
+  Plus,
+  Trash2,
+  UserPlus,
+  X,
+} from "lucide-react";
 
 const WEEKDAYS_PT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
@@ -106,6 +115,7 @@ export default function ScheduleTab({
 
   const [hasGuest, setHasGuest] = useState(false);
   const [guestDrafts, setGuestDrafts] = useState<GuestEntry[]>([]);
+  const [moisesUrlDraft, setMoisesUrlDraft] = useState("");
 
   useEffect(() => {
     const existing = wk?.guests ?? [];
@@ -113,7 +123,8 @@ export default function ScheduleTab({
     setGuestDrafts(
       existing.length > 0 ? existing : [{ name: "", role: "Violão" }]
     );
-  }, [wk?.id, wk?.guests]);
+    setMoisesUrlDraft(wk?.moisesUrl ?? "");
+  }, [wk?.id, wk?.guests, wk?.moisesUrl]);
 
   function isMemberAvailableInWeek(memberId: string, weekId: string) {
     const av = availability.find(
@@ -133,6 +144,7 @@ export default function ScheduleTab({
       serviceTime?: string;
       roster?: Record<string, string>;
       guests?: GuestEntry[];
+      moisesUrl?: string;
       setlist?: SetlistEntry[];
       ministerName?: string;
     }
@@ -958,6 +970,67 @@ export default function ScheduleTab({
                 >
                   + Adicionar
                 </button>
+              </div>
+            </div>
+
+            {/* Link da Playlist no Moises */}
+            <div className="mb-4 p-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                  <ListMusic className="w-4 h-4 text-[var(--primary)]" />
+                  Playlist do Moises (Semana)
+                </label>
+                {wk.moisesUrl && (
+                  <a
+                    href={wk.moisesUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--primary)] hover:underline"
+                  >
+                    Abrir playlist salva
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                <input
+                  type="url"
+                  value={moisesUrlDraft}
+                  onChange={(e) => setMoisesUrlDraft(e.target.value)}
+                  placeholder="Cole aqui o link da playlist do app Moises (ex: https://moises.ai/...)"
+                  className="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={async () => {
+                    await saveWeekPatch(wk.id, {
+                      moisesUrl: moisesUrlDraft.trim(),
+                    });
+                    onToast(
+                      moisesUrlDraft.trim()
+                        ? "Link da playlist do Moises salvo!"
+                        : "Link da playlist do Moises removido."
+                    );
+                  }}
+                  className="px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold hover:opacity-90 disabled:opacity-60"
+                >
+                  {saving ? "Salvando..." : "Salvar Link"}
+                </button>
+                {wk.moisesUrl && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={async () => {
+                      setMoisesUrlDraft("");
+                      await saveWeekPatch(wk.id, { moisesUrl: "" });
+                      onToast("Link da playlist removido.");
+                    }}
+                    className="px-2.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs text-rose-500 hover:bg-rose-500/10"
+                  >
+                    Limpar
+                  </button>
+                )}
               </div>
             </div>
 

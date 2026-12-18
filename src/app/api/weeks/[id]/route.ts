@@ -51,6 +51,14 @@ export async function PUT(
       ? normalizeGuests(body.guests)
       : normalizeGuests(JSON.parse(String(existing.guests_json || "[]")));
 
+    let moisesUrl =
+      typeof body.moisesUrl === "string"
+        ? body.moisesUrl.trim()
+        : String(existing.moises_url || "");
+    if (moisesUrl && !/^https?:\/\//i.test(moisesUrl)) {
+      moisesUrl = `https://${moisesUrl}`;
+    }
+
     const title =
       typeof body.title === "string" && body.title.trim()
         ? body.title.trim()
@@ -122,7 +130,7 @@ export async function PUT(
 
     await db.execute({
       sql: `UPDATE weeks
-            SET label = ?, title = ?, rehearsal_date = ?, rehearsal_time = ?, service_date = ?, service_time = ?, minister_name = ?, roster_json = ?, guests_json = ?, setlist_json = ?
+            SET label = ?, title = ?, rehearsal_date = ?, rehearsal_time = ?, service_date = ?, service_time = ?, minister_name = ?, roster_json = ?, guests_json = ?, moises_url = ?, setlist_json = ?
             WHERE id = ?`,
       args: [
         label,
@@ -134,6 +142,7 @@ export async function PUT(
         ministerName,
         JSON.stringify(roster),
         JSON.stringify(guests),
+        moisesUrl,
         JSON.stringify(setlist),
         weekId,
       ],

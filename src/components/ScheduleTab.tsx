@@ -617,7 +617,7 @@ export default function ScheduleTab({
               <span className="badge-info px-2.5 py-1 rounded-full text-xs font-medium">
                 {isGuestMinistry
                   ? "Ministério Convidado"
-                  : `${filledCount}/{requiredCount} escalados`}
+                  : `${filledCount}/${requiredCount} escalados`}
               </span>
             </div>
 

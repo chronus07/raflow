@@ -4,6 +4,7 @@ import path from "node:path";
 import bcrypt from "bcryptjs";
 import {
   isValidMonthId,
+  normalizeRoster,
   normalizeSetlist,
   type AccessLevel,
   type AuthProvider,
@@ -271,7 +272,9 @@ async function ensureMonthWeeks(monthId: string) {
 
   const emptyRoster = JSON.stringify({
     Ministro: "",
-    Backing: "",
+    "Backing 1": "",
+    "Backing 2": "",
+    "Backing 3": "",
     Violão: "",
     Guitarra: "",
     Teclado: "",
@@ -372,7 +375,7 @@ export async function listWeeks(monthId?: string): Promise<WeekSchedule[]> {
     serviceDate: String(r.service_date),
     serviceTime: String(r.service_time),
     ministerName: String(r.minister_name || ""),
-    roster: JSON.parse(String(r.roster_json || "{}")),
+    roster: normalizeRoster(JSON.parse(String(r.roster_json || "{}"))),
     setlist: normalizeSetlist(
       JSON.parse(String(r.setlist_json || "[]")),
       String(r.minister_name || "")

@@ -39,7 +39,9 @@ export async function POST(request: Request) {
     const id = "w_" + crypto.randomUUID().slice(0, 8);
     const emptyRoster = {
       Ministro: "",
-      Backing: "",
+      "Backing 1": "",
+      "Backing 2": "",
+      "Backing 3": "",
       Violão: "",
       Guitarra: "",
       Teclado: "",

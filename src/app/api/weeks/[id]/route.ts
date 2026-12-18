@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireLeader } from "@/lib/auth";
 import { getDb, listAvailability, listUsers, listWeeks, resequenceMonthWeeks } from "@/lib/db";
-import { getWeekConflictLabel, normalizeSetlist } from "@/lib/types";
+import {
+  getRequiredMemberRole,
+  getWeekConflictLabel,
+  normalizeRoster,
+  normalizeSetlist,
+} from "@/lib/types";
 
 export async function PUT(
   request: Request,
@@ -27,10 +32,11 @@ export async function PUT(
       return NextResponse.json({ error: "Semana não encontrada." }, { status: 404 });
     }
 
-    const roster: Record<string, string> =
+    const roster: Record<string, string> = normalizeRoster(
       body.roster && typeof body.roster === "object"
         ? body.roster
-        : JSON.parse(String(existing.roster_json || "{}"));
+        : JSON.parse(String(existing.roster_json || "{}"))
+    );
 
     const setlist = Array.isArray(body.setlist)
       ? normalizeSetlist(body.setlist)
@@ -58,9 +64,10 @@ export async function PUT(
           { status: 400 }
         );
       }
-      if (!member.roles.includes(roleName)) {
+      const requiredRole = getRequiredMemberRole(roleName);
+      if (!member.roles.includes(requiredRole)) {
         return NextResponse.json(
-          { error: `${personName} não possui a função "${roleName}" cadastrada.` },
+          { error: `${personName} não possui a função "${requiredRole}" cadastrada.` },
           { status: 400 }
         );
       }

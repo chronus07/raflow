@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import {
   formatMonthLabel,
+  getRequiredMemberRole,
   ROLES_ORDER,
   type AvailabilityEntry,
   type PublicUser,
@@ -575,16 +576,26 @@ export default function ScheduleTab({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {ROLES_ORDER.map((roleName) => {
                 const assigned = wk.roster[roleName] || "";
+                const requiredRole = getRequiredMemberRole(roleName);
+                const otherBackingNames = roleName.startsWith("Backing")
+                  ? new Set(
+                      (["Backing 1", "Backing 2", "Backing 3"] as const)
+                        .filter((slot) => slot !== roleName)
+                        .map((slot) => wk.roster[slot])
+                        .filter(Boolean)
+                    )
+                  : null;
                 const eligibleMembers = members.filter(
                   (m) =>
                     m.status === "ACTIVE" &&
-                    m.roles.includes(roleName) &&
-                    isMemberAvailableInWeek(m.id, wk.id)
+                    m.roles.includes(requiredRole) &&
+                    isMemberAvailableInWeek(m.id, wk.id) &&
+                    (!otherBackingNames || !otherBackingNames.has(m.name))
                 );
                 const blockedForRole = members.filter(
                   (m) =>
                     m.status === "ACTIVE" &&
-                    m.roles.includes(roleName) &&
+                    m.roles.includes(requiredRole) &&
                     !isMemberAvailableInWeek(m.id, wk.id)
                 );
 

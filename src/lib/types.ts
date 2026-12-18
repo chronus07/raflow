@@ -22,13 +22,32 @@ export interface CategoryItem {
 
 export const ROLES_ORDER = [
   "Ministro",
-  "Backing",
+  "Backing 1",
+  "Backing 2",
+  "Backing 3",
   "Violão",
   "Guitarra",
   "Teclado",
   "Baixo",
   "Bateria",
 ] as const;
+
+export function getRequiredMemberRole(slotName: string): string {
+  if (slotName.startsWith("Backing")) return "Backing";
+  return slotName;
+}
+
+export function normalizeRoster(raw: unknown): Record<string, string> {
+  const obj =
+    raw && typeof raw === "object"
+      ? { ...(raw as Record<string, string>) }
+      : {};
+  if (obj.Backing && !obj["Backing 1"]) {
+    obj["Backing 1"] = obj.Backing;
+  }
+  delete obj.Backing;
+  return obj;
+}
 
 export const ALL_MINISTRY_ROLES = [
   "Ministro",

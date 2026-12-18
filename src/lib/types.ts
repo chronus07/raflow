@@ -108,6 +108,7 @@ export interface PublicUser {
 export interface SetlistEntry {
   songId: string;
   minister?: string;
+  customTitle?: string;
 }
 
 export function normalizeSetlist(
@@ -121,13 +122,22 @@ export function normalizeSetlist(
         return { songId: item, minister: fallbackMinister || undefined };
       }
       if (item && typeof item === "object" && "songId" in item) {
-        const obj = item as { songId: unknown; minister?: unknown };
+        const obj = item as {
+          songId: unknown;
+          minister?: unknown;
+          customTitle?: unknown;
+        };
+        const customTitle =
+          typeof obj.customTitle === "string" && obj.customTitle.trim()
+            ? obj.customTitle.trim()
+            : undefined;
         return {
           songId: String(obj.songId),
           minister:
             typeof obj.minister === "string" && obj.minister.trim()
               ? obj.minister.trim()
               : fallbackMinister || undefined,
+          ...(customTitle ? { customTitle } : {}),
         };
       }
       return null;

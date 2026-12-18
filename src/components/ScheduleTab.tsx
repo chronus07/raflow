@@ -117,6 +117,7 @@ export default function ScheduleTab({
   const [guestDrafts, setGuestDrafts] = useState<GuestEntry[]>([]);
   const [isGuestMinistry, setIsGuestMinistry] = useState(false);
   const [guestMinistryDraft, setGuestMinistryDraft] = useState("");
+  const [customSongDraft, setCustomSongDraft] = useState("");
   const [moisesUrlDraft, setMoisesUrlDraft] = useState("");
 
   useEffect(() => {
@@ -900,32 +901,83 @@ export default function ScheduleTab({
                   Músicas da Semana (Setlist)
                 </h3>
                 <p className="text-xs text-[var(--muted)]">
-                  Escolha o ministro de cada música individualmente — o tom é
-                  puxado automaticamente do Mural de Repertório.
+                  {isGuestMinistry
+                    ? "Digite o nome das músicas que o ministério de louvor convidado irá ministrar."
+                    : "Escolha o ministro de cada música individualmente — o tom é puxado automaticamente do Mural de Repertório."}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <select
-                  value={songToAdd || songs[0]?.id || ""}
-                  onChange={(e) => setSongToAdd(e.target.value)}
-                  className="px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs"
-                >
-                  {songs.map((sg) => (
-                    <option key={sg.id} value={sg.id}>
-                      {sg.title}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={saving || songs.length === 0}
-                  onClick={handleAddSong}
-                  className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
-                >
-                  + Adicionar
-                </button>
-              </div>
+              {isGuestMinistry ? (
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <input
+                    type="text"
+                    value={customSongDraft}
+                    onChange={(e) => setCustomSongDraft(e.target.value)}
+                    onKeyDown={async (e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        const title = customSongDraft.trim();
+                        if (!title || !wk) return;
+                        const next = [
+                          ...wk.setlist,
+                          {
+                            songId: `custom_${Date.now()}`,
+                            customTitle: title,
+                          },
+                        ];
+                        setCustomSongDraft("");
+                        await saveWeekPatch(wk.id, { setlist: next });
+                        onToast("Música adicionada ao setlist!");
+                      }
+                    }}
+                    placeholder="Digite o nome da música..."
+                    className="flex-1 sm:w-60 px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={saving || !customSongDraft.trim()}
+                    onClick={async () => {
+                      const title = customSongDraft.trim();
+                      if (!title || !wk) return;
+                      const next = [
+                        ...wk.setlist,
+                        {
+                          songId: `custom_${Date.now()}`,
+                          customTitle: title,
+                        },
+                      ];
+                      setCustomSongDraft("");
+                      await saveWeekPatch(wk.id, { setlist: next });
+                      onToast("Música adicionada ao setlist!");
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold disabled:opacity-60"
+                  >
+                    + Adicionar
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <select
+                    value={songToAdd || songs[0]?.id || ""}
+                    onChange={(e) => setSongToAdd(e.target.value)}
+                    className="px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs"
+                  >
+                    {songs.map((sg) => (
+                      <option key={sg.id} value={sg.id}>
+                        {sg.title}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={saving || songs.length === 0}
+                    onClick={handleAddSong}
+                    className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
+                  >
+                    + Adicionar
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Link da Playlist no Moises */}
@@ -997,6 +1049,31 @@ export default function ScheduleTab({
               <div className="space-y-2">
                 {wk.setlist.map((entry, idx) => {
                   const sg = songs.find((s) => s.id === entry.songId);
+                  if (entry.customTitle || (isGuestMinistry && !sg)) {
+                    return (
+                      <div
+                        key={`${entry.songId}-${idx}`}
+                        className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="w-6 h-6 rounded-md bg-[var(--card)] border border-[var(--border)] text-xs font-bold flex items-center justify-center shrink-0">
+                            {idx + 1}
+                          </span>
+                          <div className="text-sm font-semibold">
+                            {entry.customTitle || sg?.title}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSong(idx)}
+                          title="Remover do setlist"
+                          className="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:text-rose-500"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  }
                   if (!sg) return null;
                   const songMinister = entry.minister || wk.ministerName || "";
                   const mk = songMinister

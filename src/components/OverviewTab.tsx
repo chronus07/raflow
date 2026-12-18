@@ -89,8 +89,9 @@ export default function OverviewTab({
       }
 
       w.setlist.forEach((entry) => {
-        if (!songUsageMap[entry.songId]) songUsageMap[entry.songId] = [];
         const sg = songs.find((s) => s.id === entry.songId);
+        if (!sg) return;
+        if (!songUsageMap[entry.songId]) songUsageMap[entry.songId] = [];
         const songMin = entry.minister || w.ministerName || "";
         const matchKey = songMin
           ? sg?.keys.find((k) => k.minister === songMin)
@@ -138,6 +139,7 @@ export default function OverviewTab({
       }
       const mus = w.setlist
         .map((entry) => {
+          if (entry.customTitle) return entry.customTitle;
           const sg = songs.find((s) => s.id === entry.songId);
           if (!sg) return "";
           const songMin = entry.minister || w.ministerName || "";
@@ -454,6 +456,26 @@ export default function OverviewTab({
                       <div className="space-y-2">
                         {w.setlist.map((entry, idx) => {
                           const sg = songs.find((s) => s.id === entry.songId);
+                          if (entry.customTitle) {
+                            return (
+                              <div
+                                key={`${entry.songId}-${idx}`}
+                                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)]"
+                              >
+                                <div className="flex items-center gap-2.5">
+                                  <span className="w-6 h-6 rounded-md bg-[var(--card)] border border-[var(--border)] text-xs font-bold flex items-center justify-center shrink-0">
+                                    {idx + 1}
+                                  </span>
+                                  <div className="text-sm font-semibold leading-tight">
+                                    {entry.customTitle}
+                                  </div>
+                                </div>
+                                <span className="badge-purple px-2 py-0.5 rounded-md text-xs font-medium">
+                                  Convidado
+                                </span>
+                              </div>
+                            );
+                          }
                           if (!sg) return null;
                           const songMin = entry.minister || w.ministerName || "";
                           const mk = songMin

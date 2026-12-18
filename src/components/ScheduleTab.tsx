@@ -1,18 +1,23 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
+  ALL_MINISTRY_ROLES,
   formatMonthLabel,
   getRequiredMemberRole,
+  isRoleFilled,
+  NO_ROLE_LABEL,
+  NO_ROLE_VALUE,
   ROLES_ORDER,
   type AvailabilityEntry,
+  type GuestEntry,
   type PublicUser,
   type SetlistEntry,
   type SongItem,
   type WeekSchedule,
 } from "@/lib/types";
 import MonthSwitcher from "./MonthSwitcher";
-import { CalendarDays, Pencil, Plus, Trash2, X } from "lucide-react";
+import { CalendarDays, Pencil, Plus, Trash2, UserPlus, X } from "lucide-react";
 
 const WEEKDAYS_PT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
@@ -99,6 +104,17 @@ export default function ScheduleTab({
 
   const wk = weeks.find((w) => w.id === selectedWeekId) || weeks[0];
 
+  const [hasGuest, setHasGuest] = useState(false);
+  const [guestDrafts, setGuestDrafts] = useState<GuestEntry[]>([]);
+
+  useEffect(() => {
+    const existing = wk?.guests ?? [];
+    setHasGuest(existing.length > 0);
+    setGuestDrafts(
+      existing.length > 0 ? existing : [{ name: "", role: "Violão" }]
+    );
+  }, [wk?.id, wk?.guests]);
+
   function isMemberAvailableInWeek(memberId: string, weekId: string) {
     const av = availability.find(
       (a) => a.userId === memberId && a.weekId === weekId
@@ -116,6 +132,7 @@ export default function ScheduleTab({
       serviceDate?: string;
       serviceTime?: string;
       roster?: Record<string, string>;
+      guests?: GuestEntry[];
       setlist?: SetlistEntry[];
       ministerName?: string;
     }
@@ -144,13 +161,17 @@ export default function ScheduleTab({
     if (!wk) return;
     const nextRoster = { ...wk.roster, [roleName]: memberName };
     const nextMinister =
-      roleName === "Ministro" && memberName ? memberName : wk.ministerName;
+      roleName === "Ministro" && memberName && memberName !== NO_ROLE_VALUE
+        ? memberName
+        : wk.ministerName;
     await saveWeekPatch(wk.id, {
       roster: nextRoster,
       ministerName: nextMinister,
     });
-    if (roleName === "Ministro" && memberName) {
+    if (roleName === "Ministro" && memberName && memberName !== NO_ROLE_VALUE) {
       onToast(`Ministro definido como ${memberName} — tons atualizados!`);
+    } else if (memberName === NO_ROLE_VALUE) {
+      onToast(`${roleName} marcado como "${NO_ROLE_LABEL}".`);
     } else {
       onToast("Escala atualizada!");
     }
@@ -351,8 +372,11 @@ export default function ScheduleTab({
   const unavailCount = wk
     ? members.filter((m) => !isMemberAvailableInWeek(m.id, wk.id)).length
     : 0;
+  const requiredCount = wk
+    ? ROLES_ORDER.filter((r) => wk.roster[r] !== NO_ROLE_VALUE).length
+    : ROLES_ORDER.length;
   const filledCount = wk
-    ? ROLES_ORDER.filter((r) => Boolean(wk.roster[r])).length
+    ? ROLES_ORDER.filter((r) => isRoleFilled(wk.roster[r])).length
     : 0;
 
   return (
@@ -427,6 +451,128 @@ export default function ScheduleTab({
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-fg)] font-semibold">
                 Dia de Culto ({weeks.length})
               </span>
+            </div>
+
+            {/* Convidados da Semana */}
+            <div className="mt-4 pt-4 border-t border-[var(--border)] space-y-3">
+              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={hasGuest}
+                  disabled={saving}
+                  onChange={async (e) => {
+                    const checked = e.target.checked;
+                    setHasGuest(checked);
+                    if (checked) {
+                      if (guestDrafts.length === 0) {
+                        setGuestDrafts([{ name: "", role: "Violão" }]);
+                      }
+                    } else if (wk.guests.length > 0) {
+                      await saveWeekPatch(wk.id, { guests: [] });
+                      onToast("Convidados removidos deste culto.");
+                    }
+                  }}
+                  className="w-4 h-4 rounded accent-[var(--primary)]"
+                />
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
+                  <UserPlus className="w-4 h-4 text-[var(--primary)]" />
+                  Haverá convidado neste culto?
+                </span>
+              </label>
+
+              {hasGuest && (
+                <div className="space-y-2.5 p-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                  {guestDrafts.map((g, idx) => (
+                    <div
+                      key={idx}
+                      className="flex flex-wrap sm:flex-nowrap items-center gap-2"
+                    >
+                      <input
+                        type="text"
+                        value={g.name}
+                        onChange={(e) =>
+                          setGuestDrafts((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, name: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder="Nome do convidado"
+                        className="flex-1 min-w-[180px] px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-sm"
+                      />
+                      <select
+                        value={g.role}
+                        onChange={(e) =>
+                          setGuestDrafts((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, role: e.target.value } : item
+                            )
+                          )
+                        }
+                        className="w-full sm:w-44 px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-sm"
+                      >
+                        {ALL_MINISTRY_ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() =>
+                          setGuestDrafts((prev) =>
+                            prev.length > 1
+                              ? prev.filter((_, i) => i !== idx)
+                              : [{ name: "", role: "Violão" }]
+                          )
+                        }
+                        title="Remover convidado"
+                        className="p-2 rounded-lg border border-[var(--border)] text-[var(--muted)] hover:text-rose-500 hover:bg-rose-500/10"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGuestDrafts((prev) => [
+                          ...prev,
+                          { name: "", role: "Violão" },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:opacity-85"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Adicionar outro convidado
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={async () => {
+                        const clean = guestDrafts
+                          .map((g) => ({
+                            name: g.name.trim(),
+                            role: g.role,
+                          }))
+                          .filter((g) => Boolean(g.name));
+                        if (clean.length === 0) {
+                          onToast("Digite o nome do convidado antes de salvar.");
+                          return;
+                        }
+                        await saveWeekPatch(wk.id, { guests: clean });
+                        onToast("Convidado(s) salvo(s) na escala!");
+                      }}
+                      className="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold hover:opacity-90 disabled:opacity-60"
+                    >
+                      {saving ? "Salvando..." : "Salvar Convidados"}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -504,8 +650,11 @@ export default function ScheduleTab({
           <div className="space-y-2">
             {weeks.map((w) => {
               const active = w.id === wk.id;
+              const required = ROLES_ORDER.filter(
+                (r) => w.roster[r] !== NO_ROLE_VALUE
+              ).length;
               const filled = ROLES_ORDER.filter((r) =>
-                Boolean(w.roster[r])
+                isRoleFilled(w.roster[r])
               ).length;
               return (
                 <div
@@ -528,7 +677,7 @@ export default function ScheduleTab({
                     </span>
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs text-[var(--muted)]">
-                        {filled}/{ROLES_ORDER.length}
+                        {filled}/{required}
                       </span>
                       <button
                         type="button"
@@ -569,7 +718,7 @@ export default function ScheduleTab({
                 </p>
               </div>
               <span className="badge-info px-2.5 py-1 rounded-full text-xs font-medium">
-                {filledCount}/{ROLES_ORDER.length} escalados
+                {filledCount}/{requiredCount} escalados
               </span>
             </div>
 
@@ -621,7 +770,7 @@ export default function ScheduleTab({
 
                     <select
                       value={assigned}
-                      disabled={saving || eligibleMembers.length === 0}
+                      disabled={saving}
                       onChange={(e) =>
                         handleAssignRole(roleName, e.target.value)
                       }
@@ -632,6 +781,7 @@ export default function ScheduleTab({
                           ? "Ninguém disponível para esta função"
                           : "— Selecionar disponível —"}
                       </option>
+                      <option value={NO_ROLE_VALUE}>{NO_ROLE_LABEL}</option>
                       {eligibleMembers.map((m) => (
                         <option key={m.id} value={m.name}>
                           {m.name}
@@ -650,6 +800,128 @@ export default function ScheduleTab({
                   </div>
                 );
               })}
+            </div>
+
+            {/* Convidados da Semana */}
+            <div className="mt-4 pt-4 border-t border-[var(--border)] space-y-3">
+              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={hasGuest}
+                  disabled={saving}
+                  onChange={async (e) => {
+                    const checked = e.target.checked;
+                    setHasGuest(checked);
+                    if (checked) {
+                      if (guestDrafts.length === 0) {
+                        setGuestDrafts([{ name: "", role: "Violão" }]);
+                      }
+                    } else if (wk.guests.length > 0) {
+                      await saveWeekPatch(wk.id, { guests: [] });
+                      onToast("Convidados removidos deste culto.");
+                    }
+                  }}
+                  className="w-4 h-4 rounded accent-[var(--primary)]"
+                />
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
+                  <UserPlus className="w-4 h-4 text-[var(--primary)]" />
+                  Haverá convidado neste culto?
+                </span>
+              </label>
+
+              {hasGuest && (
+                <div className="space-y-2.5 p-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                  {guestDrafts.map((g, idx) => (
+                    <div
+                      key={idx}
+                      className="flex flex-wrap sm:flex-nowrap items-center gap-2"
+                    >
+                      <input
+                        type="text"
+                        value={g.name}
+                        onChange={(e) =>
+                          setGuestDrafts((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, name: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder="Nome do convidado"
+                        className="flex-1 min-w-[180px] px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-sm"
+                      />
+                      <select
+                        value={g.role}
+                        onChange={(e) =>
+                          setGuestDrafts((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, role: e.target.value } : item
+                            )
+                          )
+                        }
+                        className="w-full sm:w-44 px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-sm"
+                      >
+                        {ALL_MINISTRY_ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() =>
+                          setGuestDrafts((prev) =>
+                            prev.length > 1
+                              ? prev.filter((_, i) => i !== idx)
+                              : [{ name: "", role: "Violão" }]
+                          )
+                        }
+                        title="Remover convidado"
+                        className="p-2 rounded-lg border border-[var(--border)] text-[var(--muted)] hover:text-rose-500 hover:bg-rose-500/10"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGuestDrafts((prev) => [
+                          ...prev,
+                          { name: "", role: "Violão" },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:opacity-85"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Adicionar outro convidado
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={async () => {
+                        const clean = guestDrafts
+                          .map((g) => ({
+                            name: g.name.trim(),
+                            role: g.role,
+                          }))
+                          .filter((g) => Boolean(g.name));
+                        if (clean.length === 0) {
+                          onToast("Digite o nome do convidado antes de salvar.");
+                          return;
+                        }
+                        await saveWeekPatch(wk.id, { guests: clean });
+                        onToast("Convidado(s) salvo(s) na escala!");
+                      }}
+                      className="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold hover:opacity-90 disabled:opacity-60"
+                    >
+                      {saving ? "Salvando..." : "Salvar Convidados"}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

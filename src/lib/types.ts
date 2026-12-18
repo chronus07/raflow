@@ -37,6 +37,36 @@ export function getRequiredMemberRole(slotName: string): string {
   return slotName;
 }
 
+export const NO_ROLE_VALUE = "__NONE__";
+export const NO_ROLE_LABEL = "Não terá na escala";
+
+export function isRoleFilled(val?: string): boolean {
+  return Boolean(val && val !== NO_ROLE_VALUE);
+}
+
+export function isRoleOmitted(val?: string): boolean {
+  return val === NO_ROLE_VALUE;
+}
+
+export interface GuestEntry {
+  name: string;
+  role: string;
+}
+
+export function normalizeGuests(raw: unknown): GuestEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item): GuestEntry | null => {
+      if (!item || typeof item !== "object") return null;
+      const obj = item as { name?: unknown; role?: unknown };
+      const name = typeof obj.name === "string" ? obj.name.trim() : "";
+      const role = typeof obj.role === "string" && obj.role.trim() ? obj.role.trim() : "Violão";
+      if (!name) return null;
+      return { name, role };
+    })
+    .filter((x): x is GuestEntry => Boolean(x));
+}
+
 export function normalizeRoster(raw: unknown): Record<string, string> {
   const obj =
     raw && typeof raw === "object"
@@ -116,6 +146,7 @@ export interface WeekSchedule {
   serviceTime: string;
   ministerName: string;
   roster: Record<string, string>;
+  guests: GuestEntry[];
   setlist: SetlistEntry[];
   sortOrder: number;
 }

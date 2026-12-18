@@ -4,6 +4,7 @@ import path from "node:path";
 import bcrypt from "bcryptjs";
 import {
   isValidMonthId,
+  normalizeGuests,
   normalizeRoster,
   normalizeSetlist,
   type AccessLevel,
@@ -78,6 +79,7 @@ async function initSchemaAndSeed(client: Client) {
       service_time TEXT NOT NULL,
       minister_name TEXT NOT NULL DEFAULT '',
       roster_json TEXT NOT NULL DEFAULT '{}',
+      guests_json TEXT NOT NULL DEFAULT '[]',
       setlist_json TEXT NOT NULL DEFAULT '[]',
       sort_order INTEGER NOT NULL DEFAULT 0
     );
@@ -142,6 +144,12 @@ async function initSchemaAndSeed(client: Client) {
   // Safe migration for existing databases (e.g. Turso)
   try {
     await client.execute("ALTER TABLE users ADD COLUMN birth_date TEXT NOT NULL DEFAULT ''");
+  } catch {
+    // Column already exists
+  }
+
+  try {
+    await client.execute("ALTER TABLE weeks ADD COLUMN guests_json TEXT NOT NULL DEFAULT '[]'");
   } catch {
     // Column already exists
   }
@@ -376,6 +384,7 @@ export async function listWeeks(monthId?: string): Promise<WeekSchedule[]> {
     serviceTime: String(r.service_time),
     ministerName: String(r.minister_name || ""),
     roster: normalizeRoster(JSON.parse(String(r.roster_json || "{}"))),
+    guests: normalizeGuests(JSON.parse(String(r.guests_json || "[]"))),
     setlist: normalizeSetlist(
       JSON.parse(String(r.setlist_json || "[]")),
       String(r.minister_name || "")

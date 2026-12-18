@@ -4,6 +4,8 @@ import { getDb, listAvailability, listUsers, listWeeks, resequenceMonthWeeks } f
 import {
   getRequiredMemberRole,
   getWeekConflictLabel,
+  NO_ROLE_VALUE,
+  normalizeGuests,
   normalizeRoster,
   normalizeSetlist,
 } from "@/lib/types";
@@ -45,6 +47,10 @@ export async function PUT(
           String(existing.minister_name || "")
         );
 
+    const guests = Array.isArray(body.guests)
+      ? normalizeGuests(body.guests)
+      : normalizeGuests(JSON.parse(String(existing.guests_json || "[]")));
+
     const title =
       typeof body.title === "string" && body.title.trim()
         ? body.title.trim()
@@ -56,7 +62,7 @@ export async function PUT(
     ]);
 
     for (const [roleName, personName] of Object.entries(roster)) {
-      if (!personName) continue;
+      if (!personName || personName === NO_ROLE_VALUE) continue;
       const member = users.find((u) => u.name === personName);
       if (!member || member.status !== "ACTIVE") {
         return NextResponse.json(
@@ -116,7 +122,7 @@ export async function PUT(
 
     await db.execute({
       sql: `UPDATE weeks
-            SET label = ?, title = ?, rehearsal_date = ?, rehearsal_time = ?, service_date = ?, service_time = ?, minister_name = ?, roster_json = ?, setlist_json = ?
+            SET label = ?, title = ?, rehearsal_date = ?, rehearsal_time = ?, service_date = ?, service_time = ?, minister_name = ?, roster_json = ?, guests_json = ?, setlist_json = ?
             WHERE id = ?`,
       args: [
         label,
@@ -127,6 +133,7 @@ export async function PUT(
         serviceTime,
         ministerName,
         JSON.stringify(roster),
+        JSON.stringify(guests),
         JSON.stringify(setlist),
         weekId,
       ],

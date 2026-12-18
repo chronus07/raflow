@@ -3,6 +3,10 @@
 import React, { useMemo, useState } from "react";
 import {
   formatMonthLabel,
+  isRoleFilled,
+  isRoleOmitted,
+  NO_ROLE_LABEL,
+  NO_ROLE_VALUE,
   ROLES_ORDER,
   type PublicUser,
   type SongItem,
@@ -53,7 +57,7 @@ export default function OverviewTab({
     });
 
     let totalFilled = 0;
-    const totalSlots = weeks.length * ROLES_ORDER.length;
+    let totalSlots = 0;
     const uniquePeople = new Set<string>();
     const songUsageMap: Record<
       string,
@@ -69,7 +73,10 @@ export default function OverviewTab({
       const peopleInWeek = new Set<string>();
       ROLES_ORDER.forEach((r) => {
         const person = w.roster[r];
-        if (person) {
+        if (person !== NO_ROLE_VALUE) {
+          totalSlots++;
+        }
+        if (isRoleFilled(person)) {
           totalFilled++;
           uniquePeople.add(person);
           peopleInWeek.add(person);
@@ -114,10 +121,15 @@ export default function OverviewTab({
       lines.push(
         `*${w.label} • ${w.title}* (Ensaio ${w.rehearsalDate} | Culto ${w.serviceDate})`
       );
-      const banda = ROLES_ORDER.map(
-        (r) => `${r}: ${w.roster[r] || "Em aberto"}`
-      ).join(" | ");
+      const banda = ROLES_ORDER.filter((r) => w.roster[r] !== NO_ROLE_VALUE)
+        .map((r) => `${r}: ${w.roster[r] || "Em aberto"}`)
+        .join(" | ");
       lines.push(`Equipe: ${banda}`);
+      if (w.guests.length > 0) {
+        lines.push(
+          `Convidados: ${w.guests.map((g) => `${g.name} (${g.role})`).join(", ")}`
+        );
+      }
       const mus = w.setlist
         .map((entry) => {
           const sg = songs.find((s) => s.id === entry.songId);
@@ -279,8 +291,11 @@ export default function OverviewTab({
       {mode === "byDay" ? (
         <div className="space-y-4">
           {weeks.map((w) => {
+            const requiredWeek = ROLES_ORDER.filter(
+              (r) => w.roster[r] !== NO_ROLE_VALUE
+            ).length;
             const filledWeek = ROLES_ORDER.filter((r) =>
-              Boolean(w.roster[r])
+              isRoleFilled(w.roster[r])
             ).length;
             const hasHl =
               highlightMember !== "all" &&
@@ -311,7 +326,7 @@ export default function OverviewTab({
 
                   <div className="flex items-center gap-2">
                     <span className="badge-info px-2.5 py-1 rounded-full text-xs font-semibold">
-                      {filledWeek}/{ROLES_ORDER.length} escalados
+                      {filledWeek}/{requiredWeek} escalados
                     </span>
                     <span className="badge-purple px-2.5 py-1 rounded-full text-xs font-semibold">
                       {w.setlist.length} músicas
@@ -356,7 +371,11 @@ export default function OverviewTab({
                             >
                               {role}
                             </span>
-                            {person ? (
+                            {isRoleOmitted(person) ? (
+                              <span className="text-xs text-[var(--muted)] italic">
+                                {NO_ROLE_LABEL}
+                              </span>
+                            ) : person ? (
                               <span className="text-xs font-bold">{person}</span>
                             ) : (
                               <span className="badge-warning px-2 py-0.5 rounded text-xs font-semibold">
@@ -367,6 +386,26 @@ export default function OverviewTab({
                         );
                       })}
                     </div>
+                    {w.guests.length > 0 && (
+                      <div className="pt-2 space-y-1.5">
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
+                          Convidados
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {w.guests.map((g, i) => (
+                            <span
+                              key={`${g.name}-${i}`}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs"
+                            >
+                              <strong className="font-semibold">{g.name}</strong>
+                              <span className="badge-info px-1.5 py-0.5 rounded text-[11px]">
+                                {g.role}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Repertório do Dia */}
@@ -482,7 +521,11 @@ export default function OverviewTab({
                         person !== highlightMember;
                       return (
                         <td key={w.id} className="py-3 px-3">
-                          {person ? (
+                          {isRoleOmitted(person) ? (
+                            <span className="inline-block px-2 py-0.5 rounded-md text-xs bg-[var(--surface)] text-[var(--muted)] border border-[var(--border)]">
+                              Não terá
+                            </span>
+                          ) : person ? (
                             <span
                               className={`inline-block px-2.5 py-1 rounded-lg text-xs font-medium ${
                                 isHl
@@ -502,6 +545,31 @@ export default function OverviewTab({
                     })}
                   </tr>
                 ))}
+                {weeks.some((w) => w.guests.length > 0) && (
+                  <tr>
+                    <td className="py-3 pr-4 text-xs font-semibold text-[var(--muted)]">
+                      Convidados
+                    </td>
+                    {weeks.map((w) => (
+                      <td key={w.id} className="py-3 px-3">
+                        {w.guests.length > 0 ? (
+                          <div className="flex flex-col gap-1">
+                            {w.guests.map((g, i) => (
+                              <span
+                                key={`${g.name}-${i}`}
+                                className="inline-block px-2 py-0.5 rounded-md text-xs bg-[var(--surface)] border border-[var(--border)]"
+                              >
+                                {g.name} ({g.role})
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-[var(--muted)]">—</span>
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

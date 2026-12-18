@@ -147,6 +147,7 @@ export interface WeekSchedule {
   ministerName: string;
   roster: Record<string, string>;
   guests: GuestEntry[];
+  guestMinistry: string;
   moisesUrl: string;
   setlist: SetlistEntry[];
   sortOrder: number;

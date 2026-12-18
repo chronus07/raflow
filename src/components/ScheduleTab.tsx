@@ -115,6 +115,8 @@ export default function ScheduleTab({
 
   const [hasGuest, setHasGuest] = useState(false);
   const [guestDrafts, setGuestDrafts] = useState<GuestEntry[]>([]);
+  const [isGuestMinistry, setIsGuestMinistry] = useState(false);
+  const [guestMinistryDraft, setGuestMinistryDraft] = useState("");
   const [moisesUrlDraft, setMoisesUrlDraft] = useState("");
 
   useEffect(() => {
@@ -123,8 +125,10 @@ export default function ScheduleTab({
     setGuestDrafts(
       existing.length > 0 ? existing : [{ name: "", role: "Violão" }]
     );
+    setIsGuestMinistry(Boolean(wk?.guestMinistry));
+    setGuestMinistryDraft(wk?.guestMinistry ?? "");
     setMoisesUrlDraft(wk?.moisesUrl ?? "");
-  }, [wk?.id, wk?.guests, wk?.moisesUrl]);
+  }, [wk?.id, wk?.guests, wk?.guestMinistry, wk?.moisesUrl]);
 
   function isMemberAvailableInWeek(memberId: string, weekId: string) {
     const av = availability.find(
@@ -144,6 +148,7 @@ export default function ScheduleTab({
       serviceTime?: string;
       roster?: Record<string, string>;
       guests?: GuestEntry[];
+      guestMinistry?: string;
       moisesUrl?: string;
       setlist?: SetlistEntry[];
       ministerName?: string;
@@ -466,7 +471,8 @@ export default function ScheduleTab({
             </div>
 
             {/* Convidados da Semana */}
-            <div className="mt-4 pt-4 border-t border-[var(--border)] space-y-3">
+            {!isGuestMinistry && (
+              <div className="mt-4 pt-4 border-t border-[var(--border)] space-y-3">
               <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -585,7 +591,8 @@ export default function ScheduleTab({
                   </div>
                 </div>
               )}
-            </div>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-7 gap-1.5 text-center">
@@ -689,7 +696,7 @@ export default function ScheduleTab({
                     </span>
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs text-[var(--muted)]">
-                        {filled}/{required}
+                        {w.guestMinistry ? "Convidado" : `${filled}/${required}`}
                       </span>
                       <button
                         type="button"
@@ -706,8 +713,9 @@ export default function ScheduleTab({
                   </div>
                   <div className="text-sm font-semibold">{w.title}</div>
                   <div className="text-xs text-[var(--muted)] mt-1">
-                    Ensaio: {w.rehearsalDate} • Ministro Principal:{" "}
-                    {w.ministerName || "A definir"}
+                    {w.guestMinistry
+                      ? `Ensaio: ${w.rehearsalDate} • Ministério Convidado: ${w.guestMinistry}`
+                      : `Ensaio: ${w.rehearsalDate} • Ministro Principal: ${w.ministerName || "A definir"}`}
                   </div>
                 </div>
               );
@@ -730,11 +738,80 @@ export default function ScheduleTab({
                 </p>
               </div>
               <span className="badge-info px-2.5 py-1 rounded-full text-xs font-medium">
-                {filledCount}/{requiredCount} escalados
+                {isGuestMinistry
+                  ? "Ministério Convidado"
+                  : `${filledCount}/{requiredCount} escalados`}
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Ministério de Louvor Convidado */}
+            <div className="mb-4 p-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] space-y-2.5">
+              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={isGuestMinistry}
+                  disabled={saving}
+                  onChange={async (e) => {
+                    const checked = e.target.checked;
+                    setIsGuestMinistry(checked);
+                    if (!checked && wk.guestMinistry) {
+                      setGuestMinistryDraft("");
+                      await saveWeekPatch(wk.id, { guestMinistry: "" });
+                      onToast(
+                        "Ministério de Louvor Convidado desmarcado — escala liberada!"
+                      );
+                    }
+                  }}
+                  className="w-4 h-4 rounded accent-[var(--primary)]"
+                />
+                <span className="text-sm font-semibold">
+                  Ministério de Louvor Convidado
+                </span>
+              </label>
+
+              {isGuestMinistry && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={guestMinistryDraft}
+                      onChange={(e) => setGuestMinistryDraft(e.target.value)}
+                      placeholder="Digite o nome do ministério de louvor que irá ministrar"
+                      className="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-sm"
+                    />
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={async () => {
+                        const clean = guestMinistryDraft.trim();
+                        if (!clean) {
+                          onToast(
+                            "Digite o nome do ministério de louvor convidado."
+                          );
+                          return;
+                        }
+                        await saveWeekPatch(wk.id, { guestMinistry: clean });
+                        onToast(`Ministério convidado "${clean}" salvo!`);
+                      }}
+                      className="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold hover:opacity-90 disabled:opacity-60"
+                    >
+                      {saving ? "Salvando..." : "Salvar"}
+                    </button>
+                  </div>
+                  <p className="text-xs text-[var(--muted)]">
+                    As opções individuais abaixo ficam bloqueadas enquanto{" "}
+                    <strong>Ministério de Louvor Convidado</strong> estiver
+                    marcado.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div
+              className={`grid grid-cols-1 sm:grid-cols-2 gap-3 transition ${
+                isGuestMinistry ? "opacity-50 pointer-events-none select-none" : ""
+              }`}
+            >
               {ROLES_ORDER.map((roleName) => {
                 const assigned = wk.roster[roleName] || "";
                 const requiredRole = getRequiredMemberRole(roleName);
@@ -782,7 +859,7 @@ export default function ScheduleTab({
 
                     <select
                       value={assigned}
-                      disabled={saving}
+                      disabled={saving || isGuestMinistry}
                       onChange={(e) =>
                         handleAssignRole(roleName, e.target.value)
                       }
@@ -815,7 +892,8 @@ export default function ScheduleTab({
             </div>
 
             {/* Convidados da Semana */}
-            <div className="mt-4 pt-4 border-t border-[var(--border)] space-y-3">
+            {!isGuestMinistry && (
+              <div className="mt-4 pt-4 border-t border-[var(--border)] space-y-3">
               <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -934,7 +1012,8 @@ export default function ScheduleTab({
                   </div>
                 </div>
               )}
-            </div>
+              </div>
+            )}
           </div>
 
           {/* Setlist Builder */}

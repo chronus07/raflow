@@ -70,21 +70,23 @@ export default function OverviewTab({
     > = {};
 
     weeks.forEach((w) => {
-      const peopleInWeek = new Set<string>();
-      ROLES_ORDER.forEach((r) => {
-        const person = w.roster[r];
-        if (person !== NO_ROLE_VALUE) {
-          totalSlots++;
-        }
-        if (isRoleFilled(person)) {
-          totalFilled++;
-          uniquePeople.add(person);
-          peopleInWeek.add(person);
-        }
-      });
-      peopleInWeek.forEach((p) => {
-        counts[p] = (counts[p] || 0) + 1;
-      });
+      if (!w.guestMinistry) {
+        const peopleInWeek = new Set<string>();
+        ROLES_ORDER.forEach((r) => {
+          const person = w.roster[r];
+          if (person !== NO_ROLE_VALUE) {
+            totalSlots++;
+          }
+          if (isRoleFilled(person)) {
+            totalFilled++;
+            uniquePeople.add(person);
+            peopleInWeek.add(person);
+          }
+        });
+        peopleInWeek.forEach((p) => {
+          counts[p] = (counts[p] || 0) + 1;
+        });
+      }
 
       w.setlist.forEach((entry) => {
         if (!songUsageMap[entry.songId]) songUsageMap[entry.songId] = [];
@@ -121,14 +123,18 @@ export default function OverviewTab({
       lines.push(
         `*${w.label} • ${w.title}* (Ensaio ${w.rehearsalDate} | Culto ${w.serviceDate})`
       );
-      const banda = ROLES_ORDER.filter((r) => w.roster[r] !== NO_ROLE_VALUE)
-        .map((r) => `${r}: ${w.roster[r] || "Em aberto"}`)
-        .join(" | ");
-      lines.push(`Equipe: ${banda}`);
-      if (w.guests.length > 0) {
-        lines.push(
-          `Convidados: ${w.guests.map((g) => `${g.name} (${g.role})`).join(", ")}`
-        );
+      if (w.guestMinistry) {
+        lines.push(`Ministério de Louvor Convidado: ${w.guestMinistry}`);
+      } else {
+        const banda = ROLES_ORDER.filter((r) => w.roster[r] !== NO_ROLE_VALUE)
+          .map((r) => `${r}: ${w.roster[r] || "Em aberto"}`)
+          .join(" | ");
+        lines.push(`Equipe: ${banda}`);
+        if (w.guests.length > 0) {
+          lines.push(
+            `Convidados: ${w.guests.map((g) => `${g.name} (${g.role})`).join(", ")}`
+          );
+        }
       }
       const mus = w.setlist
         .map((entry) => {
@@ -329,7 +335,9 @@ export default function OverviewTab({
 
                   <div className="flex items-center gap-2">
                     <span className="badge-info px-2.5 py-1 rounded-full text-xs font-semibold">
-                      {filledWeek}/{requiredWeek} escalados
+                      {w.guestMinistry
+                        ? "Ministério Convidado"
+                        : `${filledWeek}/${requiredWeek} escalados`}
                     </span>
                     <span className="badge-purple px-2.5 py-1 rounded-full text-xs font-semibold">
                       {w.setlist.length} músicas
@@ -352,7 +360,18 @@ export default function OverviewTab({
                     <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
                       Integrantes Escalados ({w.serviceDate})
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {w.guestMinistry ? (
+                      <div className="p-4 rounded-xl bg-[var(--surface)] border border-[var(--primary)]/40 space-y-1">
+                        <span className="badge-purple inline-block px-2 py-0.5 rounded text-[11px] font-semibold">
+                          Ministério de Louvor Convidado
+                        </span>
+                        <div className="text-sm font-bold text-[var(--fg)]">
+                          {w.guestMinistry}
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {ROLES_ORDER.map((role) => {
                         const person = w.roster[role];
                         const isHl =
@@ -409,33 +428,7 @@ export default function OverviewTab({
                         </div>
                       </div>
                     )}
-
-                    {w.moisesUrl && (
-                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
-                        <div className="min-w-0 flex-1">
-                          <div className="inline-flex items-center gap-1.5 text-xs font-bold">
-                            <ListMusic className="w-3.5 h-3.5 text-[var(--primary)]" />
-                            Playlist do Moises
-                          </div>
-                          <a
-                            href={w.moisesUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="block text-xs text-[var(--primary)] hover:underline truncate mt-0.5"
-                          >
-                            {w.moisesUrl}
-                          </a>
-                        </div>
-                        <a
-                          href={w.moisesUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold hover:opacity-90 shrink-0"
-                        >
-                          Abrir Playlist
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      </div>
+                      </>
                     )}
                   </div>
 
@@ -580,7 +573,17 @@ export default function OverviewTab({
                         person !== highlightMember;
                       return (
                         <td key={w.id} className="py-3 px-3">
-                          {isRoleOmitted(person) ? (
+                          {w.guestMinistry ? (
+                            role === "Ministro" ? (
+                              <span className="badge-purple inline-block px-2.5 py-1 rounded-lg text-xs font-semibold">
+                                {w.guestMinistry}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-[var(--muted)]">
+                                —
+                              </span>
+                            )
+                          ) : isRoleOmitted(person) ? (
                             <span className="inline-block px-2 py-0.5 rounded-md text-xs bg-[var(--surface)] text-[var(--muted)] border border-[var(--border)]">
                               Não terá
                             </span>

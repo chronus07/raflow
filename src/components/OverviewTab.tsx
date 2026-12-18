@@ -115,50 +115,92 @@ export default function OverviewTab({
     };
   }, [weeks, songs, members]);
 
+  const ROLE_EMOJI: Record<string, string> = {
+    Ministro: "🎤",
+    "Backing 1": "🎙️",
+    "Backing 2": "🎙️",
+    "Backing 3": "🎙️",
+    Violão: "🎸",
+    Guitarra: "⚡",
+    Teclado: "🎹",
+    Baixo: "🔊",
+    Bateria: "🥁",
+  };
+
   const whatsappText = useMemo(() => {
     const lines = [
-      `*ESCALA & REPERTÓRIO — ${formatMonthLabel(monthId).toUpperCase()}*`,
-      "",
+      `🔥 *ESCALA & REPERTÓRIO — ${formatMonthLabel(monthId).toUpperCase()}* 🙌`,
+      "_Família Real Amor Music, já está no ar a nossa escala do mês! Vamos nos preparar com excelência, oração e unidade para servir ao Senhor._ 🎶✨",
     ];
     weeks.forEach((w) => {
-      lines.push(
-        `*${w.label} • ${w.title}* (Ensaio ${w.rehearsalDate} | Culto ${w.serviceDate})`
-      );
+      lines.push("");
+      lines.push("━━━━━━━━━━━━━━━━━━━━");
+      lines.push(`📅 *${w.label.toUpperCase()} • ${w.title}*`);
+      lines.push(`🗓️ *Culto:* ${w.serviceDate} às ${w.serviceTime}`);
+      lines.push(`🎸 *Ensaio:* ${w.rehearsalDate} às ${w.rehearsalTime}`);
+      lines.push("");
       if (w.guestMinistry) {
-        lines.push(`Ministério de Louvor Convidado: ${w.guestMinistry}`);
+        lines.push("🌟 *Ministério de Louvor Convidado:*");
+        lines.push(`🙏 ${w.guestMinistry}`);
       } else {
-        const banda = ROLES_ORDER.filter((r) => w.roster[r] !== NO_ROLE_VALUE)
-          .map((r) => `${r}: ${w.roster[r] || "Em aberto"}`)
-          .join(" | ");
-        lines.push(`Equipe: ${banda}`);
+        lines.push("👥 *Equipe Escalada:*");
+        ROLES_ORDER.filter((r) => w.roster[r] !== NO_ROLE_VALUE).forEach(
+          (r) => {
+            const emoji = ROLE_EMOJI[r] || "🎵";
+            lines.push(`${emoji} ${r}: ${w.roster[r] || "Em aberto"}`);
+          }
+        );
         if (w.guests.length > 0) {
           lines.push(
-            `Convidados: ${w.guests.map((g) => `${g.name} (${g.role})`).join(", ")}`
+            `✨ Convidados: ${w.guests
+              .map((g) => `${g.name} (${g.role})`)
+              .join(", ")}`
           );
         }
       }
-      const mus = w.setlist
-        .map((entry) => {
-          if (entry.customTitle) return entry.customTitle;
+      lines.push("");
+      lines.push("🎵 *Repertório do Culto:*");
+      if (w.setlist.length === 0) {
+        lines.push("A definir");
+      } else {
+        w.setlist.forEach((entry, idx) => {
+          if (entry.customTitle) {
+            lines.push(`${idx + 1}. ${entry.customTitle}`);
+            return;
+          }
           const sg = songs.find((s) => s.id === entry.songId);
-          if (!sg) return "";
+          if (!sg) return;
           const songMin = entry.minister || w.ministerName || "";
           const mk = songMin
             ? sg.keys.find((k) => k.minister === songMin)
             : undefined;
-          const minShort = songMin ? ` - ${songMin.split(" ")[0]}` : "";
-          return `${sg.title} (${mk ? mk.key : "s/ tom"}${minShort})`;
-        })
-        .filter(Boolean)
-        .join(", ");
-      lines.push(`Músicas: ${mus || "A definir"}`);
-      if (w.moisesUrl) {
-        lines.push(`Playlist Moises: ${w.moisesUrl}`);
+          const tomStr = mk ? `*Tom: ${mk.key}*` : "*Sem tom*";
+          const minStr = songMin ? ` (Min: ${songMin.split(" ")[0]})` : "";
+          lines.push(`${idx + 1}. ${sg.title} — ${tomStr}${minStr}`);
+        });
       }
-      lines.push("");
+      if (w.moisesUrl) {
+        lines.push("");
+        lines.push("🎧 *Playlist no Moises para ensaiar:*");
+        lines.push(`👉 ${w.moisesUrl}`);
+      }
     });
+    lines.push("");
+    lines.push("━━━━━━━━━━━━━━━━━━━━");
+    lines.push("💡 *Lembretes importantes:*");
+    lines.push(
+      "✅ Confira suas datas e ensaie com antecedência pelo Moises!"
+    );
+    lines.push("⚠️ Qualquer imprevisto, avise a liderança o quanto antes.");
+    lines.push(
+      "📲 Dúvidas ou indisponibilidades para o próximo mês: acesse o portal RaFlow!"
+    );
+    lines.push("");
+    lines.push(
+      '_"Tudo quanto fizerdes, fazei-o de todo o coração, como ao Senhor." (Colossenses 3:23)_ ❤️🔥'
+    );
     return lines.join("\n");
-  }, [weeks, songs]);
+  }, [weeks, songs, monthId]);
 
   async function copyWhatsapp() {
     try {

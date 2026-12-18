@@ -409,33 +409,47 @@ export default function OverviewTab({
                         </div>
                       </div>
                     )}
-                  </div>
 
-                  {/* Repertório do Dia */}
-                  <div className="lg:col-span-6 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
-                        Repertório do Dia ({w.serviceDate})
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {w.moisesUrl && (
+                    {w.moisesUrl && (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                        <div className="min-w-0 flex-1">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-bold">
+                            <ListMusic className="w-3.5 h-3.5 text-[var(--primary)]" />
+                            Playlist do Moises
+                          </div>
                           <a
                             href={w.moisesUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold hover:opacity-90"
+                            className="block text-xs text-[var(--primary)] hover:underline truncate mt-0.5"
                           >
-                            <ListMusic className="w-3.5 h-3.5" />
-                            Playlist Moises
-                            <ExternalLink className="w-3 h-3" />
+                            {w.moisesUrl}
                           </a>
-                        )}
-                        <div className="text-xs text-[var(--muted)]">
-                          Ministro Principal:{" "}
-                          <strong className="text-[var(--fg)]">
-                            {w.ministerName || "A definir"}
-                          </strong>
                         </div>
+                        <a
+                          href={w.moisesUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold hover:opacity-90 shrink-0"
+                        >
+                          Abrir Playlist
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Repertório do Dia */}
+                  <div className="lg:col-span-6 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                        Repertório do Dia ({w.serviceDate})
+                      </div>
+                      <div className="text-xs text-[var(--muted)]">
+                        Ministro Principal:{" "}
+                        <strong className="text-[var(--fg)]">
+                          {w.ministerName || "A definir"}
+                        </strong>
                       </div>
                     </div>
 
@@ -492,6 +506,34 @@ export default function OverviewTab({
                             </div>
                           );
                         })}
+                      </div>
+                    )}
+
+                    {w.moisesUrl && (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                        <div className="min-w-0 flex-1">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-bold">
+                            <ListMusic className="w-3.5 h-3.5 text-[var(--primary)]" />
+                            Playlist do Moises
+                          </div>
+                          <a
+                            href={w.moisesUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block text-xs text-[var(--primary)] hover:underline truncate mt-0.5"
+                          >
+                            {w.moisesUrl}
+                          </a>
+                        </div>
+                        <a
+                          href={w.moisesUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold hover:opacity-90 shrink-0"
+                        >
+                          Abrir Playlist
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
                       </div>
                     )}
                   </div>

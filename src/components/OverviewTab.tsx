@@ -49,6 +49,7 @@ export default function OverviewTab({
   const [showWhatsappModal, setShowWhatsappModal] = useState(false);
 
   const isLeader = user.accessLevel === "Líder";
+  const isSelf = (name?: string) => Boolean(name && name === user.name);
 
   const stats = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -320,6 +321,7 @@ export default function OverviewTab({
         <div className="flex flex-wrap gap-2">
           {Object.entries(stats.counts).map(([name, cnt]) => {
             const active = highlightMember === name;
+            const self = isSelf(name);
             return (
               <button
                 key={name}
@@ -330,10 +332,15 @@ export default function OverviewTab({
                 className={`px-3 py-1.5 rounded-xl border text-xs flex items-center gap-2 transition ${
                   active
                     ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)]"
-                    : "bg-[var(--surface)] border-[var(--border)] hover:opacity-85"
+                    : self
+                      ? "bg-[var(--primary)]/10 border-[var(--primary)]/50 text-[var(--fg)] hover:opacity-85"
+                      : "bg-[var(--surface)] border-[var(--border)] hover:opacity-85"
                 }`}
               >
-                <span className="font-medium">{name}</span>
+                <span className="font-medium">
+                  {name}
+                  {self ? " (Você)" : ""}
+                </span>
                 <span className="font-bold">{cnt}x</span>
               </button>
             );
@@ -350,6 +357,8 @@ export default function OverviewTab({
             const filledWeek = ROLES_ORDER.filter((r) =>
               isRoleFilled(w.roster[r])
             ).length;
+            const hasSelf =
+              !w.guestMinistry && ROLES_ORDER.some((r) => isSelf(w.roster[r]));
             const hasHl =
               highlightMember !== "all" &&
               ROLES_ORDER.some((r) => w.roster[r] === highlightMember);
@@ -359,7 +368,11 @@ export default function OverviewTab({
               <div
                 key={w.id}
                 className={`bg-[var(--card)] border rounded-2xl p-5 transition ${
-                  hasHl ? "border-[var(--primary)]" : "border-[var(--border)]"
+                  hasHl
+                    ? "border-[var(--primary)]"
+                    : hasSelf
+                      ? "border-[var(--primary)]/50"
+                      : "border-[var(--border)]"
                 } ${dimmed ? "opacity-55" : ""}`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[var(--border)]">
@@ -377,7 +390,12 @@ export default function OverviewTab({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {hasSelf && (
+                      <span className="badge-success px-2.5 py-1 rounded-full text-xs font-bold">
+                        Você está escalado(a)
+                      </span>
+                    )}
                     <span className="badge-info px-2.5 py-1 rounded-full text-xs font-semibold">
                       {w.guestMinistry
                         ? "Ministério Convidado"
@@ -419,8 +437,9 @@ export default function OverviewTab({
                       {ROLES_ORDER.map((role) => {
                         const person = w.roster[role];
                         const isHl =
-                          highlightMember !== "all" &&
-                          person === highlightMember;
+                          highlightMember !== "all"
+                            ? person === highlightMember
+                            : isSelf(person);
                         return (
                           <div
                             key={role}
@@ -538,7 +557,13 @@ export default function OverviewTab({
                                   </div>
                                   <div className="text-xs text-[var(--muted)]">
                                     {sg.artist} • Ministro:{" "}
-                                    <strong className="text-[var(--fg)]">
+                                    <strong
+                                      className={
+                                        isSelf(songMin)
+                                          ? "text-[var(--primary)]"
+                                          : "text-[var(--fg)]"
+                                      }
+                                    >
                                       {songMin || "A definir"}
                                     </strong>
                                   </div>
@@ -630,7 +655,9 @@ export default function OverviewTab({
                     {weeks.map((w) => {
                       const person = w.roster[role];
                       const isHl =
-                        highlightMember !== "all" && person === highlightMember;
+                        highlightMember !== "all"
+                          ? person === highlightMember
+                          : isSelf(person);
                       const dimmed =
                         highlightMember !== "all" &&
                         person &&

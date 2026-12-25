@@ -3,12 +3,14 @@
 import React, { useEffect, useState } from "react";
 import {
   ALL_MINISTRY_ROLES,
+  DEFAULT_AI_CRITERIA,
   formatMonthLabel,
   getRequiredMemberRole,
   isRoleFilled,
   NO_ROLE_LABEL,
   NO_ROLE_VALUE,
   ROLES_ORDER,
+  type AiScheduleCriteria,
   type AvailabilityEntry,
   type GuestEntry,
   type PublicUser,
@@ -23,6 +25,8 @@ import {
   ListMusic,
   Pencil,
   Plus,
+  SlidersHorizontal,
+  Sparkles,
   Trash2,
   UserPlus,
   X,
@@ -119,6 +123,40 @@ export default function ScheduleTab({
   const [guestMinistryDraft, setGuestMinistryDraft] = useState("");
   const [customSongDraft, setCustomSongDraft] = useState("");
   const [moisesUrlDraft, setMoisesUrlDraft] = useState("");
+  const [aiCriteria, setAiCriteria] = useState<AiScheduleCriteria>({
+    ...DEFAULT_AI_CRITERIA,
+  });
+  const [showAiCriteriaModal, setShowAiCriteriaModal] = useState(false);
+  const [savingCriteria, setSavingCriteria] = useState(false);
+  const [generatingAi, setGeneratingAi] = useState(false);
+  const [applyingAi, setApplyingAi] = useState(false);
+  const [aiPreview, setAiPreview] = useState<{
+    summary: string;
+    warnings: string[];
+    weeks: Array<{
+      weekId: string;
+      label: string;
+      title: string;
+      serviceDate: string;
+      roster: Record<string, string>;
+      notes?: string;
+    }>;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/ai-criteria")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (active && data?.criteria) {
+          setAiCriteria(data.criteria);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const existing = wk?.guests ?? [];
@@ -136,6 +174,81 @@ export default function ScheduleTab({
       (a) => a.userId === memberId && a.weekId === weekId
     );
     return av ? av.thuOk && av.sunOk : true;
+  }
+
+  async function handleSaveAiCriteria(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingCriteria(true);
+    try {
+      const res = await fetch("/api/ai-criteria", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ criteria: aiCriteria }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "Erro ao salvar critérios da IA.");
+        return;
+      }
+      setAiCriteria(data.criteria);
+      setShowAiCriteriaModal(false);
+      onToast("Critérios da IA salvos!");
+    } catch {
+      onToast("Erro de conexão ao salvar critérios.");
+    } finally {
+      setSavingCriteria(false);
+    }
+  }
+
+  async function handleGenerateAiSchedule() {
+    setGeneratingAi(true);
+    try {
+      const res = await fetch("/api/schedule/generate-ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ monthId, criteria: aiCriteria }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "Não foi possível gerar a escala com IA.");
+        return;
+      }
+      setAiPreview(data.preview);
+    } catch {
+      onToast("Erro de conexão ao consultar a IA.");
+    } finally {
+      setGeneratingAi(false);
+    }
+  }
+
+  async function handleApplyAiSchedule() {
+    if (!aiPreview) return;
+    setApplyingAi(true);
+    try {
+      const res = await fetch("/api/schedule/apply-ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          monthId,
+          weeks: aiPreview.weeks.map((w) => ({
+            weekId: w.weekId,
+            roster: w.roster,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "Erro ao aplicar escala da IA.");
+        return;
+      }
+      setAiPreview(null);
+      await onUpdated();
+      onToast("Escala gerada pela IA aplicada ao mês!");
+    } catch {
+      onToast("Erro de conexão ao aplicar escala.");
+    } finally {
+      setApplyingAi(false);
+    }
   }
 
   async function saveWeekPatch(
@@ -440,6 +553,23 @@ export default function ScheduleTab({
           >
             <Plus className="w-3.5 h-3.5" />
             Novo Culto
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAiCriteriaModal(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:opacity-85 text-xs font-medium"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            Critérios da IA
+          </button>
+          <button
+            type="button"
+            disabled={generatingAi || weeks.length === 0}
+            onClick={handleGenerateAiSchedule}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 text-xs font-semibold transition"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            {generatingAi ? "Gerando com IA..." : "Gerar Escala com IA"}
           </button>
           <button
             type="button"
@@ -1360,6 +1490,265 @@ export default function ScheduleTab({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Modal: Critérios da IA */}
+      {showAiCriteriaModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <form
+            onSubmit={handleSaveAiCriteria}
+            className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 w-full max-w-lg space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold inline-flex items-center gap-1.5">
+                  <SlidersHorizontal className="w-4 h-4 text-[var(--primary)]" />
+                  Critérios da IA para Escala
+                </h3>
+                <p className="text-xs text-[var(--muted)]">
+                  Personalize as regras que o agente Gemini seguirá ao gerar a
+                  escala. As indisponibilidades e funções sempre são respeitadas.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAiCriteriaModal(false)}
+                className="p-1 text-[var(--muted)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 text-sm">
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={aiCriteria.balanceMonthly}
+                  onChange={(e) =>
+                    setAiCriteria((prev) => ({
+                      ...prev,
+                      balanceMonthly: e.target.checked,
+                    }))
+                  }
+                  className="mt-0.5 w-4 h-4 accent-[var(--primary)]"
+                />
+                <div>
+                  <div className="font-semibold text-xs">
+                    Equilibrar quantidade de escalas no mês
+                  </div>
+                  <div className="text-[11px] text-[var(--muted)]">
+                    Distribui os cultos de forma justa entre todos os integrantes
+                    disponíveis.
+                  </div>
+                </div>
+              </label>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={aiCriteria.avoidConsecutiveWeeks}
+                  onChange={(e) =>
+                    setAiCriteria((prev) => ({
+                      ...prev,
+                      avoidConsecutiveWeeks: e.target.checked,
+                    }))
+                  }
+                  className="mt-0.5 w-4 h-4 accent-[var(--primary)]"
+                />
+                <div>
+                  <div className="font-semibold text-xs">
+                    Evitar semanas seguidas para a mesma pessoa
+                  </div>
+                  <div className="text-[11px] text-[var(--muted)]">
+                    Alterna os integrantes entre as semanas sempre que houver
+                    outro disponível na função.
+                  </div>
+                </div>
+              </label>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={aiCriteria.maxOneRolePerService}
+                  onChange={(e) =>
+                    setAiCriteria((prev) => ({
+                      ...prev,
+                      maxOneRolePerService: e.target.checked,
+                    }))
+                  }
+                  className="mt-0.5 w-4 h-4 accent-[var(--primary)]"
+                />
+                <div>
+                  <div className="font-semibold text-xs">
+                    Máximo de 1 função por integrante no mesmo culto
+                  </div>
+                  <div className="text-[11px] text-[var(--muted)]">
+                    Evita que a mesma pessoa toque e cante simultaneamente no
+                    mesmo culto.
+                  </div>
+                </div>
+              </label>
+
+              <div className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] flex items-center justify-between gap-3">
+                <div>
+                  <div className="font-semibold text-xs">
+                    Quantidade padrão de Backings por culto
+                  </div>
+                  <div className="text-[11px] text-[var(--muted)]">
+                    Define quantas vagas de Backing a IA deve preencher.
+                  </div>
+                </div>
+                <select
+                  value={aiCriteria.defaultBackingCount}
+                  onChange={(e) =>
+                    setAiCriteria((prev) => ({
+                      ...prev,
+                      defaultBackingCount: Number(e.target.value) as 1 | 2 | 3,
+                    }))
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-semibold"
+                >
+                  <option value={1}>1 Backing</option>
+                  <option value={2}>2 Backings</option>
+                  <option value={3}>3 Backings</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  Instruções personalizadas (opcional)
+                </label>
+                <textarea
+                  rows={4}
+                  value={aiCriteria.customInstructions}
+                  onChange={(e) =>
+                    setAiCriteria((prev) => ({
+                      ...prev,
+                      customInstructions: e.target.value,
+                    }))
+                  }
+                  placeholder="Ex.: Se possível, escalar Fulano e Beltrana juntos; no culto de Santa Ceia priorizar os ministros mais experientes..."
+                  className="w-full px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAiCriteriaModal(false)}
+                className="px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-medium"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingCriteria}
+                className="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold disabled:opacity-60"
+              >
+                {savingCriteria ? "Salvando..." : "Salvar Critérios"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Prévia da Escala Gerada por IA */}
+      {aiPreview && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 w-full max-w-3xl max-h-[85vh] flex flex-col gap-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold inline-flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-emerald-500" />
+                  Prévia da Escala — {formatMonthLabel(monthId)}
+                </h3>
+                <p className="text-xs text-[var(--muted)] mt-0.5">
+                  {aiPreview.summary}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAiPreview(null)}
+                className="p-1 text-[var(--muted)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {aiPreview.warnings.length > 0 && (
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs space-y-1">
+                <div className="font-bold text-amber-500">Observações:</div>
+                {aiPreview.warnings.map((w, i) => (
+                  <div key={i} className="text-[var(--fg)]">
+                    • {w}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="overflow-y-auto space-y-3 pr-1">
+              {aiPreview.weeks.map((pw) => (
+                <div
+                  key={pw.weekId}
+                  className="p-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold">
+                      {pw.label} • {pw.serviceDate} — {pw.title}
+                    </div>
+                    {pw.notes && (
+                      <span className="text-[11px] text-[var(--muted)]">
+                        {pw.notes}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                    {ROLES_ORDER.map((r) => {
+                      const val = pw.roster[r];
+                      if (val === NO_ROLE_VALUE) return null;
+                      return (
+                        <div
+                          key={r}
+                          className="px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-2"
+                        >
+                          <span className="text-[var(--muted)]">{r}:</span>
+                          <span
+                            className={`font-semibold truncate ${
+                              val ? "" : "text-amber-500"
+                            }`}
+                          >
+                            {val || "Em aberto"}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border)]">
+              <button
+                type="button"
+                disabled={applyingAi}
+                onClick={() => setAiPreview(null)}
+                className="px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-medium"
+              >
+                Descartar
+              </button>
+              <button
+                type="button"
+                disabled={applyingAi}
+                onClick={handleApplyAiSchedule}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 text-xs font-semibold"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {applyingAi ? "Aplicando..." : "Aplicar Escala no Mês"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

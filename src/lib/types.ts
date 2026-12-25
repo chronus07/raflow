@@ -191,6 +191,50 @@ export interface SongItem {
   cifraUrl: string;
 }
 
+export interface AiScheduleCriteria {
+  balanceMonthly: boolean;
+  avoidConsecutiveWeeks: boolean;
+  maxOneRolePerService: boolean;
+  defaultBackingCount: 1 | 2 | 3;
+  customInstructions: string;
+}
+
+export const DEFAULT_AI_CRITERIA: AiScheduleCriteria = {
+  balanceMonthly: true,
+  avoidConsecutiveWeeks: true,
+  maxOneRolePerService: true,
+  defaultBackingCount: 2,
+  customInstructions: "",
+};
+
+export function normalizeAiCriteria(raw: unknown): AiScheduleCriteria {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_AI_CRITERIA };
+  const obj = raw as Partial<AiScheduleCriteria>;
+  const backing =
+    obj.defaultBackingCount === 1 ||
+    obj.defaultBackingCount === 2 ||
+    obj.defaultBackingCount === 3
+      ? obj.defaultBackingCount
+      : DEFAULT_AI_CRITERIA.defaultBackingCount;
+  return {
+    balanceMonthly:
+      typeof obj.balanceMonthly === "boolean"
+        ? obj.balanceMonthly
+        : DEFAULT_AI_CRITERIA.balanceMonthly,
+    avoidConsecutiveWeeks:
+      typeof obj.avoidConsecutiveWeeks === "boolean"
+        ? obj.avoidConsecutiveWeeks
+        : DEFAULT_AI_CRITERIA.avoidConsecutiveWeeks,
+    maxOneRolePerService:
+      typeof obj.maxOneRolePerService === "boolean"
+        ? obj.maxOneRolePerService
+        : DEFAULT_AI_CRITERIA.maxOneRolePerService,
+    defaultBackingCount: backing,
+    customInstructions:
+      typeof obj.customInstructions === "string" ? obj.customInstructions : "",
+  };
+}
+
 export function getWeekConflictLabel(thuOk: boolean, sunOk: boolean): string {
   if (!thuOk && !sunOk) return "Sem Qui e Dom";
   if (!thuOk) return "Sem ensaio (Qui)";

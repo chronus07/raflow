@@ -3,11 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import {
+  DEFAULT_AI_CRITERIA,
   isValidMonthId,
+  normalizeAiCriteria,
   normalizeGuests,
   normalizeRoster,
   normalizeSetlist,
   type AccessLevel,
+  type AiScheduleCriteria,
   type AuthProvider,
   type AvailabilityEntry,
   type CategoryItem,
@@ -121,6 +124,12 @@ async function initSchemaAndSeed(client: Client) {
 
     CREATE TABLE IF NOT EXISTS initialized_months (
       month_id TEXT PRIMARY KEY
+    );
+
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
     );
   `);
 
@@ -457,4 +466,34 @@ export async function listCategories(): Promise<CategoryItem[]> {
     badgeClass: String(r.badge_class || "badge-info"),
     sortOrder: Number(r.sort_order || 0),
   }));
+}
+
+const AI_CRITERIA_KEY = "ai_schedule_criteria";
+
+export async function getAiScheduleCriteria(): Promise<AiScheduleCriteria> {
+  const db = await getDb();
+  const res = await db.execute({
+    sql: "SELECT value_json FROM app_settings WHERE key = ?",
+    args: [AI_CRITERIA_KEY],
+  });
+  if (res.rows.length === 0) return { ...DEFAULT_AI_CRITERIA };
+  try {
+    return normalizeAiCriteria(JSON.parse(String(res.rows[0].value_json)));
+  } catch {
+    return { ...DEFAULT_AI_CRITERIA };
+  }
+}
+
+export async function saveAiScheduleCriteria(
+  input: unknown
+): Promise<AiScheduleCriteria> {
+  const clean = normalizeAiCriteria(input);
+  const db = await getDb();
+  await db.execute({
+    sql: `INSERT INTO app_settings (key, value_json, updated_at)
+          VALUES (?, ?, ?)
+          ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+    args: [AI_CRITERIA_KEY, JSON.stringify(clean), new Date().toISOString()],
+  });
+  return clean;
 }

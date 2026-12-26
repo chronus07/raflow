@@ -15,6 +15,8 @@ import {
   ROLES_ORDER,
 } from "@/lib/types";
 
+export const maxDuration = 60;
+
 interface AiWeekOutput {
   weekId: string;
   roster: Record<string, string>;
@@ -134,7 +136,7 @@ export async function POST(request: Request) {
 
     const ai = new GoogleGenAI({ apiKey });
     const interaction = await ai.interactions.create({
-      model: "gemini-3.8-flash",
+      model: "gemini-3.5-flash-lite",
       input: prompt,
       store: false,
       response_format: {

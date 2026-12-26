@@ -58,6 +58,7 @@ export default function UnavailabilityTab({
 
   const [savingWeekId, setSavingWeekId] = useState<string | null>(null);
   const [savingWholeMonth, setSavingWholeMonth] = useState(false);
+  const [togglingCell, setTogglingCell] = useState<string | null>(null);
   const [reasonDrafts, setReasonDrafts] = useState<Record<string, string>>({});
 
   function getUserWeek(userId: string, weekId: string) {
@@ -158,6 +159,51 @@ export default function UnavailabilityTab({
       onToast("Erro de conexão ao salvar mês inteiro.");
     } finally {
       setSavingWholeMonth(false);
+    }
+  }
+
+  async function toggleMatrixMemberWeek(
+    member: PublicUser,
+    weekId: string,
+    currentlyAvailable: boolean
+  ) {
+    if (!isLeader) return;
+    const cellKey = `${member.id}:${weekId}`;
+    setTogglingCell(cellKey);
+    try {
+      const nextOk = !currentlyAvailable;
+      const res = await fetch("/api/availability", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: member.id,
+          weekId,
+          thuOk: nextOk,
+          sunOk: nextOk,
+          reason: nextOk ? "" : "Marcado pela liderança",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "Erro ao alterar disponibilidade.");
+        return;
+      }
+      await onUpdated();
+      if (data.removedFromRoles?.length > 0) {
+        onToast(
+          `${member.name} marcado(a) como indisponível (removido(a) de ${data.removedFromRoles.join(", ")}).`
+        );
+      } else {
+        onToast(
+          nextOk
+            ? `${member.name} liberado(a) para esta semana!`
+            : `${member.name} marcado(a) como indisponível nesta semana.`
+        );
+      }
+    } catch {
+      onToast("Erro de conexão ao salvar.");
+    } finally {
+      setTogglingCell(null);
     }
   }
 
@@ -458,7 +504,8 @@ export default function UnavailabilityTab({
             </h3>
             <p className="text-xs text-[var(--muted)]">
               Apenas quem está livre na quinta e no domingo aparece como opção
-              na Montagem de Escala
+              na Montagem de Escala • Clique em qualquer dia para alternar entre
+              Livre e Indisponível.
             </p>
           </div>
           <table className="w-full text-left border-collapse min-w-[700px]">
@@ -487,24 +534,39 @@ export default function UnavailabilityTab({
                       w.serviceDate.trim().toLowerCase();
                     const rehAbbr = w.rehearsalDate.split(" ")[0] || "Qui";
                     const svcAbbr = w.serviceDate.split(" ")[0] || "Dom";
+                    const cellKey = `${m.id}:${w.id}`;
+                    const cellBusy = togglingCell === cellKey;
                     return (
                       <td key={w.id} className="py-2.5 px-2">
-                        <span
+                        <button
+                          type="button"
+                          disabled={cellBusy}
+                          onClick={() =>
+                            toggleMatrixMemberWeek(m, w.id, st.availableForScale)
+                          }
                           className={`${
                             st.availableForScale
                               ? "badge-success"
                               : "badge-danger"
-                          } inline-block px-2 py-0.5 rounded-md font-medium`}
-                          title={st.reason || undefined}
+                          } inline-block px-2 py-0.5 rounded-md font-medium cursor-pointer hover:opacity-80 transition disabled:opacity-50`}
+                          title={
+                            st.reason
+                              ? `${st.reason} • Clique para alternar`
+                              : st.availableForScale
+                                ? "Clique para marcar indisponível"
+                                : "Clique para liberar"
+                          }
                         >
-                          {st.availableForScale
-                            ? sameDay
-                              ? `Livre (${svcAbbr})`
-                              : `Livre (${rehAbbr}+${svcAbbr})`
-                            : sameDay
-                            ? `Sem ${svcAbbr}`
-                            : st.conflictLabel}
-                        </span>
+                          {cellBusy
+                            ? "Salvando..."
+                            : st.availableForScale
+                              ? sameDay
+                                ? `Livre (${svcAbbr})`
+                                : `Livre (${rehAbbr}+${svcAbbr})`
+                              : sameDay
+                                ? `Sem ${svcAbbr}`
+                                : st.conflictLabel}
+                        </button>
                       </td>
                     );
                   })}

@@ -1515,10 +1515,10 @@ export default function ScheduleTab({
 
       {/* Modal: Critérios da IA */}
       {showAiCriteriaModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-3 sm:p-4 z-50">
           <form
             onSubmit={handleSaveAiCriteria}
-            className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 w-full max-w-lg space-y-4 shadow-2xl"
+            className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 w-full max-w-lg max-h-[90dvh] overflow-y-auto space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <div>
@@ -1670,18 +1670,13 @@ export default function ScheduleTab({
         );
 
         return (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 w-full max-w-4xl max-h-[88vh] flex flex-col gap-4 shadow-2xl">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold inline-flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-emerald-500" />
-                  Overview da Escala Gerada — {formatMonthLabel(monthId)}
-                </h3>
-                <p className="text-xs text-[var(--muted)] mt-0.5">
-                  {aiPreview.summary}
-                </p>
-              </div>
+        <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center p-2 sm:p-4 z-50">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-5 w-full max-w-4xl max-h-[92dvh] flex flex-col gap-3 shadow-2xl overflow-hidden">
+            <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+              <h3 className="text-sm sm:text-base font-bold inline-flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span>Overview — {formatMonthLabel(monthId)}</span>
+              </h3>
               <div className="flex items-center gap-2">
                 <div className="flex rounded-lg bg-[var(--surface)] p-0.5 border border-[var(--border)] text-xs">
                   <button
@@ -1704,59 +1699,65 @@ export default function ScheduleTab({
                         : "text-[var(--muted)]"
                     }`}
                   >
-                    Tabela Mensal
+                    Tabela
                   </button>
                 </div>
                 <button
                   type="button"
                   onClick={() => setAiPreview(null)}
-                  className="p-1 text-[var(--muted)]"
+                  className="p-1.5 text-[var(--muted)]"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {sortedCounts.length > 0 && (
-              <div className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)] mb-1.5">
-                  Distribuição no mês (prévia)
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {sortedCounts.map(([name, cnt]) => (
-                    <span
-                      key={name}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs"
-                    >
-                      <span className="font-medium">{name}</span>
-                      <span className="font-bold text-[var(--primary)]">
-                        {cnt}x
+            <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+              {aiPreview.summary && (
+                <p className="text-xs text-[var(--muted)]">
+                  {aiPreview.summary}
+                </p>
+              )}
+
+              {sortedCounts.length > 0 && (
+                <div className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)] mb-1.5">
+                    Distribuição no mês (prévia)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {sortedCounts.map(([name, cnt]) => (
+                      <span
+                        key={name}
+                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs"
+                      >
+                        <span className="font-medium">{name}</span>
+                        <span className="font-bold text-[var(--primary)]">
+                          {cnt}x
+                        </span>
                       </span>
-                    </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {aiPreview.warnings.length > 0 && (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs space-y-1">
+                  <div className="font-bold text-amber-500">Observações:</div>
+                  {aiPreview.warnings.map((w, i) => (
+                    <div key={i} className="text-[var(--fg)]">
+                      • {w}
+                    </div>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
 
-            {aiPreview.warnings.length > 0 && (
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs space-y-1">
-                <div className="font-bold text-amber-500">Observações:</div>
-                {aiPreview.warnings.map((w, i) => (
-                  <div key={i} className="text-[var(--fg)]">
-                    • {w}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="overflow-y-auto space-y-3 pr-1">
               {aiPreviewMode === "byDay" ? (
                 aiPreview.weeks.map((pw) => (
                   <div
                     key={pw.weekId}
-                    className="p-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] space-y-2"
+                    className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] space-y-2"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
                       <div className="text-xs font-bold">
                         {pw.label} • {pw.serviceDate} — {pw.title}
                       </div>
@@ -1766,7 +1767,7 @@ export default function ScheduleTab({
                         </span>
                       )}
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 text-xs">
                       {ROLES_ORDER.map((r) => {
                         const val = pw.roster[r];
                         if (val === NO_ROLE_VALUE) return null;
@@ -1775,9 +1776,11 @@ export default function ScheduleTab({
                             key={r}
                             className="px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-2"
                           >
-                            <span className="text-[var(--muted)]">{r}:</span>
+                            <span className="text-[var(--muted)] shrink-0">
+                              {r}:
+                            </span>
                             <span
-                              className={`font-semibold truncate ${
+                              className={`font-semibold text-right truncate ${
                                 val ? "" : "text-amber-500"
                               }`}
                             >
@@ -1834,12 +1837,12 @@ export default function ScheduleTab({
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border)]">
+            <div className="shrink-0 flex items-center justify-end gap-2 pt-2 border-t border-[var(--border)]">
               <button
                 type="button"
                 disabled={applyingAi}
                 onClick={() => setAiPreview(null)}
-                className="px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-medium"
+                className="flex-1 sm:flex-none px-4 py-2.5 sm:py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-medium"
               >
                 Descartar
               </button>
@@ -1847,7 +1850,7 @@ export default function ScheduleTab({
                 type="button"
                 disabled={applyingAi}
                 onClick={handleApplyAiSchedule}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 text-xs font-semibold"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 text-xs font-semibold"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 {applyingAi ? "Aplicando..." : "Aplicar Escala no Mês"}

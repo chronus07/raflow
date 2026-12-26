@@ -83,13 +83,9 @@ export async function POST(request: Request) {
     };
 
     const weekContexts = targetWeeks.map((w) => {
-      const backingLimit = criteria.defaultBackingCount;
-      const activeRoles = ROLES_ORDER.filter((role) => {
-        if (w.roster[role] === NO_ROLE_VALUE) return false;
-        if (role === "Backing 2" && backingLimit < 2) return false;
-        if (role === "Backing 3" && backingLimit < 3) return false;
-        return true;
-      });
+      const activeRoles = ROLES_ORDER.filter(
+        (role) => w.roster[role] !== NO_ROLE_VALUE
+      );
 
       const eligibleByRole: Record<string, string[]> = {};
       for (const role of activeRoles) {
@@ -114,19 +110,15 @@ export async function POST(request: Request) {
       "Você é o assistente de montagem de escalas do ministério de louvor Real Amor Music (portal RaFlow).",
       "Sua tarefa é montar a escala dos cultos do mês escolhendo APENAS nomes exatos presentes na lista `eligibleByRole` de cada função e semana.",
       "",
-      "REGRAS OBRIGATÓRIAS (NUNCA VIOLAR):",
+      "REGRAS IMPLÍCITAS OBRIGATÓRIAS (NUNCA VIOLAR):",
       "1. Para cada semana e função em `activeRoles`, escolha exatamente um nome da lista `eligibleByRole[funcao]` dessa semana, ou deixe \"\" se a lista estiver vazia.",
-      "2. Nunca invente nomes e nunca escale alguém fora de `eligibleByRole`.",
-      "3. Nunca repita a mesma pessoa em `Backing 1`, `Backing 2` e `Backing 3` no mesmo culto.",
+      "2. Nunca invente nomes e nunca escale alguém que esteja indisponível ou sem a função cadastrada (ou seja, nunca escale fora de `eligibleByRole`).",
+      "3. Nunca escale a mesma pessoa em mais de 1 função no mesmo culto (ex.: nunca colocar a mesma pessoa no Teclado e no Baixo no mesmo dia, nem repetir em Backing 1, 2 e 3).",
       "",
-      "CRITÉRIOS DE PREFERÊNCIA DEFINIDOS PELA LIDERANÇA:",
-      `- Equilibrar quantidade de escalas no mês entre os integrantes disponíveis: ${criteria.balanceMonthly ? "SIM" : "NÃO"}`,
-      `- Evitar escalar a mesma pessoa em semanas seguidas (quando houver substituto): ${criteria.avoidConsecutiveWeeks ? "SIM" : "NÃO"}`,
-      `- Máximo de 1 função por integrante no mesmo culto: ${criteria.maxOneRolePerService ? "SIM (só dobrar se não houver ninguém disponível)" : "NÃO (pode acumular funções se necessário)"}`,
-      `- Quantidade padrão de Backings por culto: ${criteria.defaultBackingCount}`,
+      "PROMPT / CRITÉRIOS DEFINIDOS PELA LIDERANÇA:",
       criteria.customInstructions.trim()
-        ? `- Instruções personalizadas da liderança:\n${criteria.customInstructions.trim()}`
-        : "- Sem instruções personalizadas adicionais.",
+        ? criteria.customInstructions.trim()
+        : "Equilibrar a quantidade de escalas no mês entre os integrantes disponíveis e evitar semanas seguidas quando houver substituto.",
       "",
       "DADOS DOS CULTOS E DISPONIBILIDADES DO MÊS:",
       JSON.stringify(weekContexts, null, 2),
@@ -199,18 +191,11 @@ export async function POST(request: Request) {
     const sanitizedWeeks = targetWeeks.map((w) => {
       const aiWeek = (parsed.weeks || []).find((x) => x.weekId === w.id);
       const nextRoster: Record<string, string> = {};
-      const usedBackings = new Set<string>();
+      const usedInWeek = new Set<string>();
 
       for (const role of ROLES_ORDER) {
         if (w.roster[role] === NO_ROLE_VALUE) {
           nextRoster[role] = NO_ROLE_VALUE;
-          continue;
-        }
-        if (
-          (role === "Backing 2" && criteria.defaultBackingCount < 2) ||
-          (role === "Backing 3" && criteria.defaultBackingCount < 3)
-        ) {
-          nextRoster[role] = "";
           continue;
         }
 
@@ -231,18 +216,19 @@ export async function POST(request: Request) {
         if (!member) {
           nextRoster[role] = "";
           validationWarnings.push(
-            `${w.label} (${role}): sugestão "${candidate}" ignorada por indisponibilidade ou falta da função.`
+            `${w.label} (${role}): "${candidate}" ignorado(a) por indisponibilidade ou falta da função.`
           );
           continue;
         }
 
-        if (role.startsWith("Backing")) {
-          if (usedBackings.has(member.name)) {
-            nextRoster[role] = "";
-            continue;
-          }
-          usedBackings.add(member.name);
+        if (usedInWeek.has(member.name)) {
+          nextRoster[role] = "";
+          validationWarnings.push(
+            `${w.label} (${role}): "${member.name}" já estava escalado(a) em outra função neste culto.`
+          );
+          continue;
         }
+        usedInWeek.add(member.name);
 
         nextRoster[role] = member.name;
       }

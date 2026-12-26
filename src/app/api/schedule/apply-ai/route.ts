@@ -54,8 +54,18 @@ export async function POST(request: Request) {
       if (!existing || existing.guestMinistry) continue;
 
       const roster = normalizeRoster(item.roster);
+      const usedInWeek = new Set<string>();
       for (const [roleName, personName] of Object.entries(roster)) {
         if (!personName || personName === NO_ROLE_VALUE) continue;
+        if (usedInWeek.has(personName)) {
+          return NextResponse.json(
+            {
+              error: `${personName} não pode ocupar duas funções no mesmo culto.`,
+            },
+            { status: 400 }
+          );
+        }
+        usedInWeek.add(personName);
         const member = users.find((u) => u.name === personName);
         if (!member || member.status !== "ACTIVE") {
           return NextResponse.json(

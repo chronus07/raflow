@@ -130,6 +130,9 @@ export default function ScheduleTab({
   const [savingCriteria, setSavingCriteria] = useState(false);
   const [generatingAi, setGeneratingAi] = useState(false);
   const [applyingAi, setApplyingAi] = useState(false);
+  const [aiPreviewMode, setAiPreviewMode] = useState<"byDay" | "matrix">(
+    "byDay"
+  );
   const [aiPreview, setAiPreview] = useState<{
     summary: string;
     warnings: string[];
@@ -1520,107 +1523,38 @@ export default function ScheduleTab({
               </button>
             </div>
 
-            <div className="space-y-2.5 text-sm">
-              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={aiCriteria.balanceMonthly}
-                  onChange={(e) =>
-                    setAiCriteria((prev) => ({
-                      ...prev,
-                      balanceMonthly: e.target.checked,
-                    }))
-                  }
-                  className="mt-0.5 w-4 h-4 accent-[var(--primary)]"
-                />
-                <div>
-                  <div className="font-semibold text-xs">
-                    Equilibrar quantidade de escalas no mês
-                  </div>
-                  <div className="text-[11px] text-[var(--muted)]">
-                    Distribui os cultos de forma justa entre todos os integrantes
-                    disponíveis.
-                  </div>
+            <div className="space-y-3 text-sm">
+              <div className="p-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs space-y-1.5">
+                <div className="font-bold text-[var(--fg)]">
+                  Regras implícitas garantidas automaticamente:
                 </div>
-              </label>
-
-              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={aiCriteria.avoidConsecutiveWeeks}
-                  onChange={(e) =>
-                    setAiCriteria((prev) => ({
-                      ...prev,
-                      avoidConsecutiveWeeks: e.target.checked,
-                    }))
-                  }
-                  className="mt-0.5 w-4 h-4 accent-[var(--primary)]"
-                />
-                <div>
-                  <div className="font-semibold text-xs">
-                    Evitar semanas seguidas para a mesma pessoa
-                  </div>
-                  <div className="text-[11px] text-[var(--muted)]">
-                    Alterna os integrantes entre as semanas sempre que houver
-                    outro disponível na função.
-                  </div>
-                </div>
-              </label>
-
-              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={aiCriteria.maxOneRolePerService}
-                  onChange={(e) =>
-                    setAiCriteria((prev) => ({
-                      ...prev,
-                      maxOneRolePerService: e.target.checked,
-                    }))
-                  }
-                  className="mt-0.5 w-4 h-4 accent-[var(--primary)]"
-                />
-                <div>
-                  <div className="font-semibold text-xs">
-                    Máximo de 1 função por integrante no mesmo culto
-                  </div>
-                  <div className="text-[11px] text-[var(--muted)]">
-                    Evita que a mesma pessoa toque e cante simultaneamente no
-                    mesmo culto.
-                  </div>
-                </div>
-              </label>
-
-              <div className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] flex items-center justify-between gap-3">
-                <div>
-                  <div className="font-semibold text-xs">
-                    Quantidade padrão de Backings por culto
-                  </div>
-                  <div className="text-[11px] text-[var(--muted)]">
-                    Define quantas vagas de Backing a IA deve preencher.
-                  </div>
-                </div>
-                <select
-                  value={aiCriteria.defaultBackingCount}
-                  onChange={(e) =>
-                    setAiCriteria((prev) => ({
-                      ...prev,
-                      defaultBackingCount: Number(e.target.value) as 1 | 2 | 3,
-                    }))
-                  }
-                  className="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-semibold"
-                >
-                  <option value={1}>1 Backing</option>
-                  <option value={2}>2 Backings</option>
-                  <option value={3}>3 Backings</option>
-                </select>
+                <ul className="text-[var(--muted)] space-y-1 list-disc list-inside">
+                  <li>
+                    Quem marcou <strong>indisponibilidade</strong> (Quinta ou
+                    Domingo) nunca é escalado naquela semana.
+                  </li>
+                  <li>
+                    <strong>Máximo de 1 função por pessoa no mesmo culto</strong>{" "}
+                    (ex.: nunca coloca o mesmo músico no teclado e no baixo ao
+                    mesmo tempo).
+                  </li>
+                  <li>
+                    Respeita apenas as <strong>funções cadastradas</strong> de
+                    cada integrante.
+                  </li>
+                  <li>
+                    Ignora cultos com <strong>Ministério Convidado</strong> e
+                    vagas marcadas como <em>Não terá na escala</em>.
+                  </li>
+                </ul>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold mb-1">
-                  Instruções personalizadas (opcional)
+                <label className="block text-xs font-semibold mb-1.5">
+                  Prompt com os critérios da liderança
                 </label>
                 <textarea
-                  rows={4}
+                  rows={6}
                   value={aiCriteria.customInstructions}
                   onChange={(e) =>
                     setAiCriteria((prev) => ({
@@ -1628,8 +1562,8 @@ export default function ScheduleTab({
                       customInstructions: e.target.value,
                     }))
                   }
-                  placeholder="Ex.: Se possível, escalar Fulano e Beltrana juntos; no culto de Santa Ceia priorizar os ministros mais experientes..."
-                  className="w-full px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs"
+                  placeholder="Escreva aqui como a IA deve montar a escala. Ex.: Usar 2 backings por culto; equilibrar a quantidade de cultos no mês; evitar semanas seguidas para o mesmo músico; no culto de Santa Ceia priorizar..."
+                  className="w-full px-3 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs leading-relaxed"
                 />
               </div>
             </div>
@@ -1654,28 +1588,89 @@ export default function ScheduleTab({
         </div>
       )}
 
-      {/* Modal: Prévia da Escala Gerada por IA */}
-      {aiPreview && (
+      {/* Modal: Prévia (Overview) da Escala Gerada por IA */}
+      {aiPreview && (() => {
+        const previewCounts: Record<string, number> = {};
+        aiPreview.weeks.forEach((pw) => {
+          ROLES_ORDER.forEach((r) => {
+            const name = pw.roster[r];
+            if (name && name !== NO_ROLE_VALUE) {
+              previewCounts[name] = (previewCounts[name] || 0) + 1;
+            }
+          });
+        });
+        const sortedCounts = Object.entries(previewCounts).sort(
+          (a, b) => b[1] - a[1]
+        );
+
+        return (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 w-full max-w-3xl max-h-[85vh] flex flex-col gap-4 shadow-2xl">
-            <div className="flex items-center justify-between">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 w-full max-w-4xl max-h-[88vh] flex flex-col gap-4 shadow-2xl">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold inline-flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-emerald-500" />
-                  Prévia da Escala — {formatMonthLabel(monthId)}
+                  Overview da Escala Gerada — {formatMonthLabel(monthId)}
                 </h3>
                 <p className="text-xs text-[var(--muted)] mt-0.5">
                   {aiPreview.summary}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setAiPreview(null)}
-                className="p-1 text-[var(--muted)]"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <div className="flex rounded-lg bg-[var(--surface)] p-0.5 border border-[var(--border)] text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setAiPreviewMode("byDay")}
+                    className={`px-2.5 py-1 rounded-md font-medium ${
+                      aiPreviewMode === "byDay"
+                        ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                        : "text-[var(--muted)]"
+                    }`}
+                  >
+                    Por Dia
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAiPreviewMode("matrix")}
+                    className={`px-2.5 py-1 rounded-md font-medium ${
+                      aiPreviewMode === "matrix"
+                        ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                        : "text-[var(--muted)]"
+                    }`}
+                  >
+                    Tabela Mensal
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAiPreview(null)}
+                  className="p-1 text-[var(--muted)]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
+
+            {sortedCounts.length > 0 && (
+              <div className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)] mb-1.5">
+                  Distribuição no mês (prévia)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {sortedCounts.map(([name, cnt]) => (
+                    <span
+                      key={name}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs"
+                    >
+                      <span className="font-medium">{name}</span>
+                      <span className="font-bold text-[var(--primary)]">
+                        {cnt}x
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {aiPreview.warnings.length > 0 && (
               <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs space-y-1">
@@ -1689,44 +1684,88 @@ export default function ScheduleTab({
             )}
 
             <div className="overflow-y-auto space-y-3 pr-1">
-              {aiPreview.weeks.map((pw) => (
-                <div
-                  key={pw.weekId}
-                  className="p-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] space-y-2"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-xs font-bold">
-                      {pw.label} • {pw.serviceDate} — {pw.title}
+              {aiPreviewMode === "byDay" ? (
+                aiPreview.weeks.map((pw) => (
+                  <div
+                    key={pw.weekId}
+                    className="p-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-bold">
+                        {pw.label} • {pw.serviceDate} — {pw.title}
+                      </div>
+                      {pw.notes && (
+                        <span className="text-[11px] text-[var(--muted)]">
+                          {pw.notes}
+                        </span>
+                      )}
                     </div>
-                    {pw.notes && (
-                      <span className="text-[11px] text-[var(--muted)]">
-                        {pw.notes}
-                      </span>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-                    {ROLES_ORDER.map((r) => {
-                      const val = pw.roster[r];
-                      if (val === NO_ROLE_VALUE) return null;
-                      return (
-                        <div
-                          key={r}
-                          className="px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-2"
-                        >
-                          <span className="text-[var(--muted)]">{r}:</span>
-                          <span
-                            className={`font-semibold truncate ${
-                              val ? "" : "text-amber-500"
-                            }`}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                      {ROLES_ORDER.map((r) => {
+                        const val = pw.roster[r];
+                        if (val === NO_ROLE_VALUE) return null;
+                        return (
+                          <div
+                            key={r}
+                            className="px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-2"
                           >
-                            {val || "Em aberto"}
-                          </span>
-                        </div>
-                      );
-                    })}
+                            <span className="text-[var(--muted)]">{r}:</span>
+                            <span
+                              className={`font-semibold truncate ${
+                                val ? "" : "text-amber-500"
+                              }`}
+                            >
+                              {val || "Em aberto"}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
+                ))
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
+                  <table className="w-full text-left border-collapse min-w-[650px] text-xs">
+                    <thead>
+                      <tr className="bg-[var(--surface)] border-b border-[var(--border)] text-[var(--muted)]">
+                        <th className="py-2 px-3 font-medium">Função</th>
+                        {aiPreview.weeks.map((pw) => (
+                          <th key={pw.weekId} className="py-2 px-3 font-semibold">
+                            {pw.label} • {pw.serviceDate}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border)]">
+                      {ROLES_ORDER.map((r) => (
+                        <tr key={r}>
+                          <td className="py-2 px-3 font-semibold text-[var(--muted)]">
+                            {r}
+                          </td>
+                          {aiPreview.weeks.map((pw) => {
+                            const val = pw.roster[r];
+                            return (
+                              <td key={pw.weekId} className="py-2 px-3">
+                                {val === NO_ROLE_VALUE ? (
+                                  <span className="text-[var(--muted)] italic">
+                                    Não terá
+                                  </span>
+                                ) : val ? (
+                                  <span className="font-medium">{val}</span>
+                                ) : (
+                                  <span className="text-amber-500">
+                                    Em aberto
+                                  </span>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              ))}
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border)]">
@@ -1750,7 +1789,8 @@ export default function ScheduleTab({
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

@@ -129,7 +129,24 @@ export default function ScheduleTab({
   const [showAiCriteriaModal, setShowAiCriteriaModal] = useState(false);
   const [savingCriteria, setSavingCriteria] = useState(false);
   const [generatingAi, setGeneratingAi] = useState(false);
+  const [aiProgress, setAiProgress] = useState(0);
   const [applyingAi, setApplyingAi] = useState(false);
+
+  useEffect(() => {
+    if (!generatingAi) {
+      setAiProgress(0);
+      return;
+    }
+    setAiProgress(10);
+    const interval = setInterval(() => {
+      setAiProgress((prev) => {
+        if (prev >= 92) return prev;
+        const step = prev < 45 ? 7 : prev < 75 ? 4 : 2;
+        return Math.min(92, prev + step);
+      });
+    }, 300);
+    return () => clearInterval(interval);
+  }, [generatingAi]);
   const [aiPreviewMode, setAiPreviewMode] = useState<"byDay" | "matrix">(
     "byDay"
   );
@@ -1590,6 +1607,50 @@ export default function ScheduleTab({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Modal: Progresso da Geração de Escala com IA */}
+      {generatingAi && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 w-full max-w-md space-y-4 shadow-2xl">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center animate-pulse">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold">
+                  Gerando Escala com IA...
+                </h3>
+                <p className="text-xs text-[var(--muted)]">
+                  {formatMonthLabel(monthId)} • Aguarde alguns segundos
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[var(--muted)] font-medium">
+                  {aiProgress < 30
+                    ? "Analisando cultos, funções e indisponibilidades..."
+                    : aiProgress < 65
+                      ? "Consultando agente Gemini com seus critérios..."
+                      : aiProgress < 88
+                        ? "Equilibrando escalas e evitando conflitos..."
+                        : "Validando regras implícitas e montando Overview..."}
+                </span>
+                <span className="font-bold text-emerald-500">
+                  {aiProgress}%
+                </span>
+              </div>
+              <div className="w-full h-2.5 rounded-full bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
+                <div
+                  className="h-full bg-emerald-500 rounded-full transition-all duration-300 ease-out"
+                  style={{ width: `${aiProgress}%` }}
+                />
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

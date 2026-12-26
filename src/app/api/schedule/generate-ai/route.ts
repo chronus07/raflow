@@ -17,6 +17,44 @@ import {
 
 export const maxDuration = 60;
 
+function normalizeText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function extractExcludedMembers(
+  instructions: string,
+  members: Array<{ name: string }>
+): Set<string> {
+  const normalized = normalizeText(instructions || "");
+  const excluded = new Set<string>();
+  const regex =
+    /\bnao\s+(?:escalar|colocar|incluir)\s+(?:a\s+|o\s+)?([^\n.,;]+)/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(normalized)) !== null) {
+    const targetSegment = match[1]
+      .split(/\b(?:esse|este|neste|nesse|em|por|a pedido|porque|pois)\b/)[0]
+      .trim();
+    if (!targetSegment) continue;
+    for (const m of members) {
+      const parts = normalizeText(m.name)
+        .split(/\s+/)
+        .filter((p) => p.length >= 4);
+      const first = parts[0] || "";
+      if (
+        first &&
+        (targetSegment.includes(first) ||
+          (first.length >= 5 && targetSegment.includes(first.slice(0, 5))))
+      ) {
+        excluded.add(m.name);
+      }
+    }
+  }
+  return excluded;
+}
+
 interface AiWeekOutput {
   weekId: string;
   roster: Record<string, string>;
@@ -84,6 +122,11 @@ export async function POST(request: Request) {
       return av ? av.thuOk && av.sunOk : true;
     };
 
+    const excludedMembers = extractExcludedMembers(
+      criteria.customInstructions,
+      activeMembers
+    );
+
     const weekContexts = targetWeeks.map((w) => {
       const activeRoles = ROLES_ORDER.filter(
         (role) => role !== "Backing 3" && w.roster[role] !== NO_ROLE_VALUE
@@ -93,7 +136,12 @@ export async function POST(request: Request) {
       for (const role of activeRoles) {
         const reqRole = getRequiredMemberRole(role);
         eligibleByRole[role] = activeMembers
-          .filter((m) => m.roles.includes(reqRole) && isAvailable(m.id, w.id))
+          .filter(
+            (m) =>
+              !excludedMembers.has(m.name) &&
+              m.roles.includes(reqRole) &&
+              isAvailable(m.id, w.id)
+          )
           .map((m) => m.name);
       }
 
@@ -118,7 +166,12 @@ export async function POST(request: Request) {
       "3. Nunca escale a mesma pessoa em mais de 1 função no mesmo culto (ex.: nunca colocar a mesma pessoa no Teclado e no Baixo no mesmo dia, nem repetir em Backing 1 e 2).",
       "4. Nos vocais, escale apenas 1 Ministro e 2 Backings (Backing 1 e Backing 2); deixe Backing 3 vazio (\"\") para preenchimento manual em eventos especiais.",
       "",
-      "PROMPT / CRITÉRIOS DEFINIDOS PELA LIDERANÇA:",
+      "INTEGRANTES E FUNÇÕES CADASTRADAS (para associar apelidos/primeiros nomes):",
+      ...activeMembers.map(
+        (m) => `- "${m.name}" (funções: ${m.roles.join(", ") || "nenhuma"})`
+      ),
+      "",
+      "PROMPT / CRITÉRIOS DEFINIDOS PELA LIDERANÇA (SIGA TODOS RIGOROSAMENTE):",
       criteria.customInstructions.trim()
         ? criteria.customInstructions.trim()
         : "Equilibrar a quantidade de escalas no mês entre os integrantes disponíveis e evitar semanas seguidas quando houver substituto.",
@@ -139,6 +192,7 @@ export async function POST(request: Request) {
       model: "gemini-3.5-flash-lite",
       input: prompt,
       store: false,
+      generation_config: { thinking_level: "high" },
       response_format: {
         type: "text",
         mime_type: "application/json",
@@ -215,6 +269,7 @@ export async function POST(request: Request) {
         const reqRole = getRequiredMemberRole(role);
         const member = activeMembers.find(
           (m) =>
+            !excludedMembers.has(m.name) &&
             m.name === candidate &&
             m.roles.includes(reqRole) &&
             isAvailable(m.id, w.id)

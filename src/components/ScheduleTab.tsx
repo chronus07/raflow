@@ -1539,6 +1539,11 @@ export default function ScheduleTab({
                     mesmo tempo).
                   </li>
                   <li>
+                    <strong>Vocais:</strong> a IA escala apenas{" "}
+                    <strong>1 Ministro e 2 Backings</strong> (o 3º Backing fica
+                    livre para eventos especiais preenchidos manualmente).
+                  </li>
+                  <li>
                     Respeita apenas as <strong>funções cadastradas</strong> de
                     cada integrante.
                   </li>

@@ -84,7 +84,7 @@ export async function POST(request: Request) {
 
     const weekContexts = targetWeeks.map((w) => {
       const activeRoles = ROLES_ORDER.filter(
-        (role) => w.roster[role] !== NO_ROLE_VALUE
+        (role) => role !== "Backing 3" && w.roster[role] !== NO_ROLE_VALUE
       );
 
       const eligibleByRole: Record<string, string[]> = {};
@@ -113,7 +113,8 @@ export async function POST(request: Request) {
       "REGRAS IMPLÍCITAS OBRIGATÓRIAS (NUNCA VIOLAR):",
       "1. Para cada semana e função em `activeRoles`, escolha exatamente um nome da lista `eligibleByRole[funcao]` dessa semana, ou deixe \"\" se a lista estiver vazia.",
       "2. Nunca invente nomes e nunca escale alguém que esteja indisponível ou sem a função cadastrada (ou seja, nunca escale fora de `eligibleByRole`).",
-      "3. Nunca escale a mesma pessoa em mais de 1 função no mesmo culto (ex.: nunca colocar a mesma pessoa no Teclado e no Baixo no mesmo dia, nem repetir em Backing 1, 2 e 3).",
+      "3. Nunca escale a mesma pessoa em mais de 1 função no mesmo culto (ex.: nunca colocar a mesma pessoa no Teclado e no Baixo no mesmo dia, nem repetir em Backing 1 e 2).",
+      "4. Nos vocais, escale apenas 1 Ministro e 2 Backings (Backing 1 e Backing 2); deixe Backing 3 vazio (\"\") para preenchimento manual em eventos especiais.",
       "",
       "PROMPT / CRITÉRIOS DEFINIDOS PELA LIDERANÇA:",
       criteria.customInstructions.trim()
@@ -196,6 +197,10 @@ export async function POST(request: Request) {
       for (const role of ROLES_ORDER) {
         if (w.roster[role] === NO_ROLE_VALUE) {
           nextRoster[role] = NO_ROLE_VALUE;
+          continue;
+        }
+        if (role === "Backing 3") {
+          nextRoster[role] = "";
           continue;
         }
 

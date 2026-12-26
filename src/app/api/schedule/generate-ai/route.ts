@@ -165,6 +165,8 @@ export async function POST(request: Request) {
       "2. Nunca invente nomes e nunca escale alguém que esteja indisponível ou sem a função cadastrada (ou seja, nunca escale fora de `eligibleByRole`).",
       "3. Nunca escale a mesma pessoa em mais de 1 função no mesmo culto (ex.: nunca colocar a mesma pessoa no Teclado e no Baixo no mesmo dia, nem repetir em Backing 1 e 2).",
       "4. Nos vocais, escale apenas 1 Ministro e 2 Backings (Backing 1 e Backing 2); deixe Backing 3 vazio (\"\") para preenchimento manual em eventos especiais.",
+      "5. FOLGA APÓS MINISTRAR: Sempre que alguém for escalado como 'Ministro' na semana N, dê FOLGA TOTAL a essa pessoa na semana N+1 (não a escale nem como Ministro, nem como Backing, nem como Instrumentista na semana N+1), a menos que não exista nenhum outro integrante disponível para a vaga ou que ela já tenha indisponibilidade marcada em outra semana.",
+      "6. EQUILÍBRIO GERAL: Distribua as escalas entre todos os integrantes elegíveis (inclusive todos os Backings), evitando escalar a mesma pessoa em todas as semanas do mês.",
       "",
       "INTEGRANTES E FUNÇÕES CADASTRADAS (para associar apelidos/primeiros nomes):",
       ...activeMembers.map(
@@ -304,6 +306,55 @@ export async function POST(request: Request) {
         notes: aiWeek?.notes || "",
       };
     });
+
+    // Enforce rest week after serving as Ministro when a valid substitute exists
+    const countTotalAssignments = (name: string) =>
+      sanitizedWeeks.reduce(
+        (acc, wk) =>
+          acc +
+          ROLES_ORDER.filter((r) => wk.roster[r] === name).length,
+        0
+      );
+
+    for (let i = 1; i < sanitizedWeeks.length; i++) {
+      const prevMinister = sanitizedWeeks[i - 1].roster.Ministro;
+      if (!prevMinister || prevMinister === NO_ROLE_VALUE) continue;
+
+      const prevMemberObj = activeMembers.find((m) => m.name === prevMinister);
+      const hasUnavailInMonth = prevMemberObj
+        ? targetWeeks.some((tw) => !isAvailable(prevMemberObj.id, tw.id))
+        : false;
+      if (hasUnavailInMonth) continue;
+
+      const currWeek = sanitizedWeeks[i];
+      const usedCurr = new Set(
+        ROLES_ORDER.map((r) => currWeek.roster[r]).filter(
+          (v) => v && v !== NO_ROLE_VALUE
+        )
+      );
+
+      for (const role of ROLES_ORDER) {
+        if (currWeek.roster[role] !== prevMinister) continue;
+        const reqRole = getRequiredMemberRole(role);
+        const candidates = activeMembers
+          .filter(
+            (m) =>
+              m.name !== prevMinister &&
+              !excludedMembers.has(m.name) &&
+              m.roles.includes(reqRole) &&
+              isAvailable(m.id, currWeek.weekId) &&
+              !usedCurr.has(m.name)
+          )
+          .sort((a, b) => countTotalAssignments(a.name) - countTotalAssignments(b.name));
+
+        if (candidates.length > 0) {
+          const sub = candidates[0];
+          usedCurr.delete(prevMinister);
+          usedCurr.add(sub.name);
+          currWeek.roster[role] = sub.name;
+        }
+      }
+    }
 
     return NextResponse.json({
       preview: {

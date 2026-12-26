@@ -48,7 +48,16 @@ export default function UnavailabilityTab({
   onUpdated,
   onToast,
 }: UnavailabilityTabProps) {
+  const isLeader = user.accessLevel === "Líder";
+  const activeMembers = members.filter((m) => m.status === "ACTIVE");
+  const [selectedMemberId, setSelectedMemberId] = useState<string>(user.id);
+  const targetUser =
+    (isLeader ? activeMembers.find((m) => m.id === selectedMemberId) : null) ||
+    user;
+  const isEditingOther = targetUser.id !== user.id;
+
   const [savingWeekId, setSavingWeekId] = useState<string | null>(null);
+  const [savingWholeMonth, setSavingWholeMonth] = useState(false);
   const [reasonDrafts, setReasonDrafts] = useState<Record<string, string>>({});
 
   function getUserWeek(userId: string, weekId: string) {
@@ -79,7 +88,13 @@ export default function UnavailabilityTab({
       const res = await fetch("/api/availability", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ weekId, thuOk, sunOk, reason }),
+        body: JSON.stringify({
+          userId: targetUser.id,
+          weekId,
+          thuOk,
+          sunOk,
+          reason,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -89,12 +104,18 @@ export default function UnavailabilityTab({
       await onUpdated();
       if (data.removedFromRoles?.length > 0) {
         onToast(
-          `Salvo! Você foi removido(a) automaticamente de ${data.removedFromRoles.join(
+          `Salvo! ${
+            isEditingOther ? targetUser.name : "Você"
+          } foi removido(a) automaticamente de ${data.removedFromRoles.join(
             ", "
           )} nesta semana.`
         );
       } else {
-        onToast("Disponibilidade semanal salva!");
+        onToast(
+          isEditingOther
+            ? `Disponibilidade de ${targetUser.name} salva!`
+            : "Disponibilidade semanal salva!"
+        );
       }
     } catch {
       onToast("Erro de conexão ao salvar.");
@@ -103,8 +124,45 @@ export default function UnavailabilityTab({
     }
   }
 
+  async function saveWholeMonth(available: boolean) {
+    if (weeks.length === 0) return;
+    setSavingWholeMonth(true);
+    try {
+      const res = await fetch("/api/availability", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: targetUser.id,
+          weekIds: weeks.map((w) => w.id),
+          thuOk: available,
+          sunOk: available,
+          reason: available
+            ? ""
+            : isEditingOther
+              ? "Mês inteiro indisponível (marcado pela liderança)"
+              : "Mês inteiro indisponível",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onToast(data.error || "Erro ao atualizar o mês inteiro.");
+        return;
+      }
+      await onUpdated();
+      onToast(
+        available
+          ? `${formatMonthLabel(monthId)} liberado para ${targetUser.name}!`
+          : `Mês inteiro (${formatMonthLabel(monthId)}) marcado como indisponível para ${targetUser.name}.`
+      );
+    } catch {
+      onToast("Erro de conexão ao salvar mês inteiro.");
+    } finally {
+      setSavingWholeMonth(false);
+    }
+  }
+
   const availWeeksCount = weeks.filter(
-    (w) => getUserWeek(user.id, w.id).availableForScale
+    (w) => getUserWeek(targetUser.id, w.id).availableForScale
   ).length;
 
   return (
@@ -128,10 +186,51 @@ export default function UnavailabilityTab({
           </p>
         </div>
 
-        <div className="text-right">
-          <div className="text-xs text-[var(--muted)]">Logado como</div>
-          <div className="text-sm font-semibold">
-            {user.name} ({user.roles.join(", ") || user.accessLevel})
+        <div className="flex flex-col sm:items-end gap-2">
+          {isLeader ? (
+            <div className="space-y-1 sm:text-right">
+              <label className="block text-xs text-[var(--muted)]">
+                Integrante selecionado (Líder)
+              </label>
+              <select
+                value={targetUser.id}
+                onChange={(e) => setSelectedMemberId(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs font-semibold min-w-[220px]"
+              >
+                {activeMembers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                    {m.id === user.id ? " (Você)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="text-right">
+              <div className="text-xs text-[var(--muted)]">Logado como</div>
+              <div className="text-sm font-semibold">
+                {user.name} ({user.roles.join(", ") || user.accessLevel})
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={savingWholeMonth || weeks.length === 0}
+              onClick={() => saveWholeMonth(false)}
+              className="px-3 py-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 text-xs font-semibold disabled:opacity-60"
+            >
+              Marcar Mês Inteiro Indisponível
+            </button>
+            <button
+              type="button"
+              disabled={savingWholeMonth || weeks.length === 0}
+              onClick={() => saveWholeMonth(true)}
+              className="px-3 py-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 text-xs font-semibold disabled:opacity-60"
+            >
+              Liberar Mês Inteiro
+            </button>
           </div>
         </div>
       </div>
@@ -172,10 +271,13 @@ export default function UnavailabilityTab({
       {/* Weekly Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {weeks.map((w) => {
-          const st = getUserWeek(user.id, w.id);
+          const st = getUserWeek(targetUser.id, w.id);
+          const draftKey = `${targetUser.id}:${w.id}`;
           const draftReason =
-            reasonDrafts[w.id] !== undefined ? reasonDrafts[w.id] : st.reason;
-          const isSaving = savingWeekId === w.id;
+            reasonDrafts[draftKey] !== undefined
+              ? reasonDrafts[draftKey]
+              : st.reason;
+          const isSaving = savingWeekId === w.id || savingWholeMonth;
           const isSameDay =
             w.rehearsalDate.trim().toLowerCase() ===
             w.serviceDate.trim().toLowerCase();
@@ -317,7 +419,7 @@ export default function UnavailabilityTab({
                       onChange={(e) =>
                         setReasonDrafts((prev) => ({
                           ...prev,
-                          [w.id]: e.target.value,
+                          [draftKey]: e.target.value,
                         }))
                       }
                       placeholder="Motivo opcional (ex: viagem, faculdade)"

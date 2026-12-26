@@ -10,12 +10,17 @@ export async function PUT(request: Request) {
 
   try {
     const body = await request.json();
-    const weekId = String(body.weekId || "");
+    const singleWeekId = String(body.weekId || "").trim();
+    const weekIds: string[] = Array.isArray(body.weekIds)
+      ? body.weekIds.map((w: unknown) => String(w || "").trim()).filter(Boolean)
+      : singleWeekId
+        ? [singleWeekId]
+        : [];
     const thuOk = Boolean(body.thuOk);
     const sunOk = Boolean(body.sunOk);
     const reason = String(body.reason || "").trim();
 
-    if (!weekId) {
+    if (weekIds.length === 0) {
       return NextResponse.json({ error: "Semana inválida." }, { status: 400 });
     }
 
@@ -54,44 +59,49 @@ export async function PUT(request: Request) {
       targetUserName = String(targetRow.name);
     }
 
-    const weekRes = await db.execute({
-      sql: "SELECT id, roster_json FROM weeks WHERE id = ?",
-      args: [weekId],
-    });
-    const weekRow = weekRes.rows[0];
-
-    if (!weekRow) {
-      return NextResponse.json({ error: "Semana não encontrada." }, { status: 404 });
-    }
-
     const now = new Date().toISOString();
-    await db.execute({
-      sql: `INSERT INTO availability (user_id, week_id, thu_ok, sun_ok, reason, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT(user_id, week_id) DO UPDATE SET
-              thu_ok = excluded.thu_ok,
-              sun_ok = excluded.sun_ok,
-              reason = excluded.reason,
-              updated_at = excluded.updated_at`,
-      args: [targetUserId, weekId, thuOk ? 1 : 0, sunOk ? 1 : 0, reason, now],
-    });
-
     const removedFromRoles: string[] = [];
-    if (!thuOk || !sunOk) {
-      const roster = JSON.parse(String(weekRow.roster_json || "{}")) as Record<string, string>;
-      let changed = false;
-      for (const [role, assignedName] of Object.entries(roster)) {
-        if (assignedName === targetUserName) {
-          roster[role] = "";
-          removedFromRoles.push(role);
-          changed = true;
+
+    for (const weekId of weekIds) {
+      const weekRes = await db.execute({
+        sql: "SELECT id, roster_json FROM weeks WHERE id = ?",
+        args: [weekId],
+      });
+      const weekRow = weekRes.rows[0];
+      if (!weekRow) {
+        if (weekIds.length === 1) {
+          return NextResponse.json({ error: "Semana não encontrada." }, { status: 404 });
         }
+        continue;
       }
-      if (changed) {
-        await db.execute({
-          sql: "UPDATE weeks SET roster_json = ? WHERE id = ?",
-          args: [JSON.stringify(roster), weekId],
-        });
+
+      await db.execute({
+        sql: `INSERT INTO availability (user_id, week_id, thu_ok, sun_ok, reason, updated_at)
+              VALUES (?, ?, ?, ?, ?, ?)
+              ON CONFLICT(user_id, week_id) DO UPDATE SET
+                thu_ok = excluded.thu_ok,
+                sun_ok = excluded.sun_ok,
+                reason = excluded.reason,
+                updated_at = excluded.updated_at`,
+        args: [targetUserId, weekId, thuOk ? 1 : 0, sunOk ? 1 : 0, reason, now],
+      });
+
+      if (!thuOk || !sunOk) {
+        const roster = JSON.parse(String(weekRow.roster_json || "{}")) as Record<string, string>;
+        let changed = false;
+        for (const [role, assignedName] of Object.entries(roster)) {
+          if (assignedName === targetUserName) {
+            roster[role] = "";
+            removedFromRoles.push(role);
+            changed = true;
+          }
+        }
+        if (changed) {
+          await db.execute({
+            sql: "UPDATE weeks SET roster_json = ? WHERE id = ?",
+            args: [JSON.stringify(roster), weekId],
+          });
+        }
       }
     }
 

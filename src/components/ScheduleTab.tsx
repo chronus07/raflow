@@ -6,7 +6,6 @@ import {
   DEFAULT_AI_CRITERIA,
   formatMonthLabel,
   getRequiredMemberRole,
-  getWeekConflictLabel,
   isRoleFilled,
   NO_ROLE_LABEL,
   NO_ROLE_VALUE,
@@ -30,7 +29,6 @@ import {
   Sparkles,
   Trash2,
   UserPlus,
-  UserX,
   X,
 } from "lucide-react";
 
@@ -132,11 +130,6 @@ export default function ScheduleTab({
   const [savingCriteria, setSavingCriteria] = useState(false);
   const [generatingAi, setGeneratingAi] = useState(false);
   const [applyingAi, setApplyingAi] = useState(false);
-  const [showUnavailModal, setShowUnavailModal] = useState(false);
-  const [unavailSearch, setUnavailSearch] = useState("");
-  const [savingAvailUserId, setSavingAvailUserId] = useState<string | null>(
-    null
-  );
   const [aiPreview, setAiPreview] = useState<{
     summary: string;
     warnings: string[];
@@ -255,50 +248,6 @@ export default function ScheduleTab({
       onToast("Erro de conexão ao aplicar escala.");
     } finally {
       setApplyingAi(false);
-    }
-  }
-
-  async function handleLeaderSetAvailability(
-    member: PublicUser,
-    thuOk: boolean,
-    sunOk: boolean,
-    reason: string
-  ) {
-    if (!wk) return;
-    setSavingAvailUserId(member.id);
-    try {
-      const res = await fetch("/api/availability", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: member.id,
-          weekId: wk.id,
-          thuOk,
-          sunOk,
-          reason,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        onToast(data.error || "Erro ao atualizar disponibilidade do membro.");
-        return;
-      }
-      await onUpdated();
-      if (Array.isArray(data.removedFromRoles) && data.removedFromRoles.length > 0) {
-        onToast(
-          `Indisponibilidade salva para ${member.name} (removido(a) de ${data.removedFromRoles.join(", ")}).`
-        );
-      } else {
-        onToast(
-          thuOk && sunOk
-            ? `${member.name} marcado(a) como disponível nesta semana.`
-            : `Indisponibilidade marcada para ${member.name}.`
-        );
-      }
-    } catch {
-      onToast("Erro de conexão ao atualizar disponibilidade.");
-    } finally {
-      setSavingAvailUserId(null);
     }
   }
 
@@ -795,24 +744,11 @@ export default function ScheduleTab({
                   indisponível(is) oculto(s) das listas
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUnavailSearch("");
-                    setShowUnavailModal(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:opacity-85 text-xs font-medium"
-                >
-                  <UserX className="w-3.5 h-3.5 text-rose-500" />
-                  Indisponibilidades
-                </button>
-                <span className="badge-info px-2.5 py-1 rounded-full text-xs font-medium">
-                  {isGuestMinistry
-                    ? "Ministério Convidado"
-                    : `${filledCount}/${requiredCount} escalados`}
-                </span>
-              </div>
+              <span className="badge-info px-2.5 py-1 rounded-full text-xs font-medium">
+                {isGuestMinistry
+                  ? "Ministério Convidado"
+                  : `${filledCount}/${requiredCount} escalados`}
+              </span>
             </div>
 
             {/* Ministério de Louvor Convidado */}
@@ -1810,174 +1746,6 @@ export default function ScheduleTab({
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 {applyingAi ? "Aplicando..." : "Aplicar Escala no Mês"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Gerenciar Indisponibilidades dos Membros */}
-      {showUnavailModal && wk && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 w-full max-w-2xl max-h-[85vh] flex flex-col gap-4 shadow-2xl">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold inline-flex items-center gap-1.5">
-                  <UserX className="w-4 h-4 text-rose-500" />
-                  Indisponibilidades — {wk.label} ({wk.serviceDate})
-                </h3>
-                <p className="text-xs text-[var(--muted)]">
-                  Marque ou libere a indisponibilidade de qualquer integrante.
-                  Se estiver escalado nesta semana, ele será removido
-                  automaticamente da vaga.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowUnavailModal(false)}
-                className="p-1 text-[var(--muted)]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <input
-              type="text"
-              value={unavailSearch}
-              onChange={(e) => setUnavailSearch(e.target.value)}
-              placeholder="Buscar integrante pelo nome..."
-              className="w-full px-3 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs"
-            />
-
-            <div className="overflow-y-auto space-y-2 pr-1">
-              {members
-                .filter(
-                  (m) =>
-                    m.status === "ACTIVE" &&
-                    (!unavailSearch.trim() ||
-                      m.name
-                        .toLowerCase()
-                        .includes(unavailSearch.trim().toLowerCase()))
-                )
-                .map((m) => {
-                  const av = availability.find(
-                    (a) => a.userId === m.id && a.weekId === wk.id
-                  );
-                  const thuOk = av ? av.thuOk : true;
-                  const sunOk = av ? av.sunOk : true;
-                  const reason = av?.reason || "";
-                  const isAvailable = thuOk && sunOk;
-                  const busy = savingAvailUserId === m.id;
-
-                  return (
-                    <div
-                      key={m.id}
-                      className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)]"
-                    >
-                      <div className="min-w-[180px]">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold">
-                            {m.name}
-                          </span>
-                          <span
-                            className={`${
-                              isAvailable ? "badge-success" : "badge-danger"
-                            } px-2 py-0.5 rounded-md text-[11px] font-semibold`}
-                          >
-                            {isAvailable
-                              ? "Apto"
-                              : getWeekConflictLabel(thuOk, sunOk)}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-[var(--muted)] mt-0.5">
-                          {m.roles.length
-                            ? m.roles.join(", ")
-                            : "Sem funções cadastradas"}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            handleLeaderSetAvailability(
-                              m,
-                              !thuOk,
-                              sunOk,
-                              reason
-                            )
-                          }
-                          className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
-                            thuOk
-                              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
-                              : "bg-rose-500/15 border-rose-500/40 text-rose-500"
-                          }`}
-                        >
-                          Ensaio ({wk.rehearsalDate}):{" "}
-                          {thuOk ? "Vai" : "Não vai"}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            handleLeaderSetAvailability(
-                              m,
-                              thuOk,
-                              !sunOk,
-                              reason
-                            )
-                          }
-                          className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
-                            sunOk
-                              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
-                              : "bg-rose-500/15 border-rose-500/40 text-rose-500"
-                          }`}
-                        >
-                          Culto ({wk.serviceDate}):{" "}
-                          {sunOk ? "Vai" : "Não vai"}
-                        </button>
-                        {isAvailable ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              handleLeaderSetAvailability(
-                                m,
-                                false,
-                                false,
-                                "Marcado pela liderança"
-                              )
-                            }
-                            className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700 text-xs font-semibold disabled:opacity-60"
-                          >
-                            Indisponível
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              handleLeaderSetAvailability(m, true, true, "")
-                            }
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold disabled:opacity-60"
-                          >
-                            Liberar
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-
-            <div className="flex justify-end pt-2 border-t border-[var(--border)]">
-              <button
-                type="button"
-                onClick={() => setShowUnavailModal(false)}
-                className="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold"
-              >
-                Fechar
               </button>
             </div>
           </div>

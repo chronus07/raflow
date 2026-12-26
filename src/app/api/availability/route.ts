@@ -19,7 +19,41 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Semana inválida." }, { status: 400 });
     }
 
+    const requestedUserId =
+      typeof body.userId === "string" && body.userId.trim()
+        ? body.userId.trim()
+        : auth.user.id;
+
+    if (
+      requestedUserId !== auth.user.id &&
+      auth.user.accessLevel !== "Líder"
+    ) {
+      return NextResponse.json(
+        { error: "Somente líderes podem alterar a disponibilidade de outros membros." },
+        { status: 403 }
+      );
+    }
+
     const db = await getDb();
+    let targetUserId = auth.user.id;
+    let targetUserName = auth.user.name;
+
+    if (requestedUserId !== auth.user.id) {
+      const targetRes = await db.execute({
+        sql: "SELECT id, name FROM users WHERE id = ?",
+        args: [requestedUserId],
+      });
+      const targetRow = targetRes.rows[0];
+      if (!targetRow) {
+        return NextResponse.json(
+          { error: "Integrante não encontrado." },
+          { status: 404 }
+        );
+      }
+      targetUserId = String(targetRow.id);
+      targetUserName = String(targetRow.name);
+    }
+
     const weekRes = await db.execute({
       sql: "SELECT id, roster_json FROM weeks WHERE id = ?",
       args: [weekId],
@@ -39,7 +73,7 @@ export async function PUT(request: Request) {
               sun_ok = excluded.sun_ok,
               reason = excluded.reason,
               updated_at = excluded.updated_at`,
-      args: [auth.user.id, weekId, thuOk ? 1 : 0, sunOk ? 1 : 0, reason, now],
+      args: [targetUserId, weekId, thuOk ? 1 : 0, sunOk ? 1 : 0, reason, now],
     });
 
     const removedFromRoles: string[] = [];
@@ -47,7 +81,7 @@ export async function PUT(request: Request) {
       const roster = JSON.parse(String(weekRow.roster_json || "{}")) as Record<string, string>;
       let changed = false;
       for (const [role, assignedName] of Object.entries(roster)) {
-        if (assignedName === auth.user.name) {
+        if (assignedName === targetUserName) {
           roster[role] = "";
           removedFromRoles.push(role);
           changed = true;

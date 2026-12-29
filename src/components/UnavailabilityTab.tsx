@@ -529,11 +529,6 @@ export default function UnavailabilityTab({
                   </td>
                   {weeks.map((w) => {
                     const st = getUserWeek(m.id, w.id);
-                    const sameDay =
-                      w.rehearsalDate.trim().toLowerCase() ===
-                      w.serviceDate.trim().toLowerCase();
-                    const rehAbbr = w.rehearsalDate.split(" ")[0] || "Qui";
-                    const svcAbbr = w.serviceDate.split(" ")[0] || "Dom";
                     const cellKey = `${m.id}:${w.id}`;
                     const cellBusy = togglingCell === cellKey;
                     return (
@@ -548,24 +543,18 @@ export default function UnavailabilityTab({
                             st.availableForScale
                               ? "badge-success"
                               : "badge-danger"
-                          } inline-block px-2 py-0.5 rounded-md font-medium cursor-pointer hover:opacity-80 transition disabled:opacity-50`}
+                          } inline-block px-2.5 py-0.5 rounded-md font-medium cursor-pointer hover:opacity-80 transition disabled:opacity-50`}
                           title={
-                            st.reason
-                              ? `${st.reason} • Clique para alternar`
-                              : st.availableForScale
-                                ? "Clique para marcar indisponível"
-                                : "Clique para liberar"
+                            st.availableForScale
+                              ? "Clique para marcar indisponível"
+                              : `${st.conflictLabel}${st.reason ? ` (${st.reason})` : ""} • Clique para liberar`
                           }
                         >
                           {cellBusy
                             ? "Salvando..."
                             : st.availableForScale
-                              ? sameDay
-                                ? `Livre (${svcAbbr})`
-                                : `Livre (${rehAbbr}+${svcAbbr})`
-                              : sameDay
-                                ? `Sem ${svcAbbr}`
-                                : st.conflictLabel}
+                              ? "Disponível"
+                              : "Indisponível"}
                         </button>
                       </td>
                     );

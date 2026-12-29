@@ -48,6 +48,14 @@ export function isRoleOmitted(val?: string): boolean {
   return val === NO_ROLE_VALUE;
 }
 
+export function getEffectiveMinister(w: WeekSchedule): string {
+  const rosterMin = w.roster?.Ministro;
+  if (rosterMin && rosterMin !== NO_ROLE_VALUE) return rosterMin;
+  const guestMin = w.guests?.find((g) => g.role === "Ministro")?.name;
+  if (guestMin) return guestMin;
+  return "";
+}
+
 export interface GuestEntry {
   name: string;
   role: string;

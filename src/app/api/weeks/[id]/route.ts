@@ -128,10 +128,12 @@ export async function PUT(
         ? body.serviceTime.trim()
         : String(existing.service_time);
 
+    const guestMinister =
+      guests.find((g) => g.role === "Ministro")?.name || "";
     const ministerName =
-      typeof body.ministerName === "string"
-        ? body.ministerName
-        : roster.Ministro || String(existing.minister_name || "");
+      roster.Ministro && roster.Ministro !== NO_ROLE_VALUE
+        ? roster.Ministro
+        : guestMinister;
 
     await db.execute({
       sql: `UPDATE weeks

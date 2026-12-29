@@ -5,6 +5,7 @@ import {
   ALL_MINISTRY_ROLES,
   DEFAULT_AI_CRITERIA,
   formatMonthLabel,
+  getEffectiveMinister,
   getRequiredMemberRole,
   isRoleFilled,
   NO_ROLE_LABEL,
@@ -742,7 +743,7 @@ export default function ScheduleTab({
                   <div className="text-xs text-[var(--muted)] mt-1">
                     {w.guestMinistry
                       ? `Ensaio: ${w.rehearsalDate} • Ministério Convidado: ${w.guestMinistry}`
-                      : `Ensaio: ${w.rehearsalDate} • Ministro Principal: ${w.ministerName || "A definir"}`}
+                      : `Ensaio: ${w.rehearsalDate} • Ministro Principal: ${getEffectiveMinister(w) || "A definir"}`}
                   </div>
                 </div>
               );

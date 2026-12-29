@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import {
   formatMonthLabel,
+  getEffectiveMinister,
   isRoleFilled,
   isRoleOmitted,
   NO_ROLE_LABEL,
@@ -89,11 +90,12 @@ export default function OverviewTab({
         });
       }
 
+      const effectiveMin = getEffectiveMinister(w);
       w.setlist.forEach((entry) => {
         const sg = songs.find((s) => s.id === entry.songId);
         if (!sg) return;
         if (!songUsageMap[entry.songId]) songUsageMap[entry.songId] = [];
-        const songMin = entry.minister || w.ministerName || "";
+        const songMin = entry.minister || effectiveMin;
         const matchKey = songMin
           ? sg?.keys.find((k) => k.minister === songMin)
           : undefined;
@@ -171,7 +173,7 @@ export default function OverviewTab({
           }
           const sg = songs.find((s) => s.id === entry.songId);
           if (!sg) return;
-          const songMin = entry.minister || w.ministerName || "";
+          const songMin = entry.minister || getEffectiveMinister(w);
           const mk = songMin
             ? sg.keys.find((k) => k.minister === songMin)
             : undefined;
@@ -354,9 +356,12 @@ export default function OverviewTab({
             const requiredWeek = ROLES_ORDER.filter(
               (r) => w.roster[r] !== NO_ROLE_VALUE
             ).length;
-            const filledWeek = ROLES_ORDER.filter((r) =>
-              isRoleFilled(w.roster[r])
+            const filledWeek = ROLES_ORDER.filter(
+              (r) =>
+                isRoleFilled(w.roster[r]) ||
+                w.guests.some((g) => g.role === r)
             ).length;
+            const effectiveMinister = getEffectiveMinister(w);
             const hasSelf =
               !w.guestMinistry && ROLES_ORDER.some((r) => isSelf(w.roster[r]));
             const hasHl =
@@ -433,9 +438,34 @@ export default function OverviewTab({
                       </div>
                     ) : (
                       <>
+                        {w.guests.length > 0 && (
+                          <div className="p-3 rounded-xl bg-[var(--primary)]/10 border border-[var(--primary)]/40 space-y-1.5">
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary)]">
+                              Convidados em Destaque
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {w.guests.map((g, i) => (
+                                <span
+                                  key={`${g.name}-${i}`}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--primary)]/30 text-xs shadow-xs"
+                                >
+                                  <strong className="font-bold text-[var(--fg)]">
+                                    {g.name}
+                                  </strong>
+                                  <span className="badge-purple px-1.5 py-0.5 rounded text-[11px] font-semibold">
+                                    {g.role}
+                                  </span>
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {ROLES_ORDER.map((role) => {
                         const person = w.roster[role];
+                        const guestForRole = !person
+                          ? w.guests.find((g) => g.role === role)
+                          : undefined;
                         const isHl =
                           highlightMember !== "all"
                             ? person === highlightMember
@@ -462,6 +492,10 @@ export default function OverviewTab({
                               </span>
                             ) : person ? (
                               <span className="text-xs font-bold">{person}</span>
+                            ) : guestForRole ? (
+                              <span className="text-xs font-bold text-[var(--primary)]">
+                                {guestForRole.name} (Convidado)
+                              </span>
                             ) : (
                               <span className="badge-warning px-2 py-0.5 rounded text-xs font-semibold">
                                 Em aberto
@@ -471,26 +505,6 @@ export default function OverviewTab({
                         );
                       })}
                     </div>
-                    {w.guests.length > 0 && (
-                      <div className="pt-2 space-y-1.5">
-                        <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                          Convidados
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {w.guests.map((g, i) => (
-                            <span
-                              key={`${g.name}-${i}`}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs"
-                            >
-                              <strong className="font-semibold">{g.name}</strong>
-                              <span className="badge-info px-1.5 py-0.5 rounded text-[11px]">
-                                {g.role}
-                              </span>
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
                       </>
                     )}
                   </div>
@@ -504,7 +518,7 @@ export default function OverviewTab({
                       <div className="text-xs text-[var(--muted)]">
                         Ministro Principal:{" "}
                         <strong className="text-[var(--fg)]">
-                          {w.ministerName || "A definir"}
+                          {effectiveMinister || "A definir"}
                         </strong>
                       </div>
                     </div>
@@ -538,7 +552,7 @@ export default function OverviewTab({
                             );
                           }
                           if (!sg) return null;
-                          const songMin = entry.minister || w.ministerName || "";
+                          const songMin = entry.minister || effectiveMinister;
                           const mk = songMin
                             ? sg.keys.find((k) => k.minister === songMin)
                             : undefined;

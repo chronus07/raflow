@@ -448,7 +448,7 @@ export default function OverviewTab({
                         {w.guests.length > 0 && (
                           <div className="p-3 rounded-xl bg-[var(--primary)]/10 border border-[var(--primary)]/40 space-y-1.5">
                             <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary)]">
-                              Convidados em Destaque
+                              Convidados
                             </div>
                             <div className="flex flex-wrap gap-2">
                               {w.guests.map((g, i) => (

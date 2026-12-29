@@ -147,12 +147,19 @@ export default function OverviewTab({
         lines.push(`🙏 ${w.guestMinistry}`);
       } else {
         lines.push("👥 *Equipe Escalada:*");
-        ROLES_ORDER.filter((r) => w.roster[r] !== NO_ROLE_VALUE).forEach(
-          (r) => {
+        ROLES_ORDER.forEach((r) => {
+          const val = w.roster[r];
+          if (isRoleFilled(val)) {
             const emoji = ROLE_EMOJI[r] || "🎵";
-            lines.push(`${emoji} ${r}: ${w.roster[r] || "Em aberto"}`);
+            lines.push(`${emoji} ${r}: ${val}`);
+          } else if (!val) {
+            const guestForRole = w.guests.find((g) => g.role === r);
+            if (guestForRole) {
+              const emoji = ROLE_EMOJI[r] || "🎵";
+              lines.push(`${emoji} ${r}: ${guestForRole.name} (Convidado)`);
+            }
           }
-        );
+        });
         if (w.guests.length > 0) {
           lines.push(
             `✨ Convidados: ${w.guests
@@ -497,8 +504,8 @@ export default function OverviewTab({
                                 {guestForRole.name} (Convidado)
                               </span>
                             ) : (
-                              <span className="badge-warning px-2 py-0.5 rounded text-xs font-semibold">
-                                Em aberto
+                              <span className="text-xs text-[var(--muted)] italic">
+                                {NO_ROLE_LABEL}
                               </span>
                             )}
                           </div>
@@ -668,6 +675,9 @@ export default function OverviewTab({
                     </td>
                     {weeks.map((w) => {
                       const person = w.roster[role];
+                      const guestForRole = !person
+                        ? w.guests.find((g) => g.role === role)
+                        : undefined;
                       const isHl =
                         highlightMember !== "all"
                           ? person === highlightMember
@@ -689,8 +699,8 @@ export default function OverviewTab({
                               </span>
                             )
                           ) : isRoleOmitted(person) ? (
-                            <span className="inline-block px-2 py-0.5 rounded-md text-xs bg-[var(--surface)] text-[var(--muted)] border border-[var(--border)]">
-                              Não terá
+                            <span className="inline-block px-2 py-0.5 rounded-md text-xs bg-[var(--surface)] text-[var(--muted)] border border-[var(--border)] italic">
+                              {NO_ROLE_LABEL}
                             </span>
                           ) : person ? (
                             <span
@@ -702,9 +712,13 @@ export default function OverviewTab({
                             >
                               {person}
                             </span>
+                          ) : guestForRole ? (
+                            <span className="badge-purple inline-block px-2 py-0.5 rounded-md text-xs font-semibold">
+                              {guestForRole.name} (Convidado)
+                            </span>
                           ) : (
-                            <span className="badge-warning inline-block px-2 py-0.5 rounded-md text-xs">
-                              Em aberto
+                            <span className="inline-block px-2 py-0.5 rounded-md text-xs bg-[var(--surface)] text-[var(--muted)] border border-[var(--border)] italic">
+                              {NO_ROLE_LABEL}
                             </span>
                           )}
                         </td>
